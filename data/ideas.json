@@ -175,7 +175,8 @@
     "category": "API Design",
     "level": "Mid",
     "language": "EN",
-    "status": "pending",
-    "createdAt": "2026-11-09T14:00:00.000Z"
+    "status": "used",
+    "createdAt": "2026-11-09T14:00:00.000Z",
+    "usedAt": "2026-11-28T15:54:12.674Z"
   }
 ]

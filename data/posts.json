@@ -1,5 +1,26 @@
 [
   {
+    "id": "post_1795881252673",
+    "topic": "Idempotency in REST APIs: Why network retries can duplicate payments or orders, and how to implement Idempotency-Key with Redis",
+    "language": "EN",
+    "hook": "The first time I tried handling checkout payments in production, I honestly thought an ACID database transaction was all it took. Then reality hit hard:",
+    "postText": "The first time I tried handling checkout payments in production, I honestly thought an ACID database transaction was all it took. Then reality hit hard:\n\n- A customer submitted an order on spotty 4G, their app timed out after 5 seconds, and the client-side HTTP library automatically retried the POST request.\n- The first request actually succeeded in charging the card, but the ACK response was dropped mid-transit by cell tower packet loss.\n- The retry hit the backend 900ms later, generating an entirely duplicate order and charging the card a second time 😅\n\nACID transactions protect database consistency, but they do nothing against network unreliability. When an HTTP response gets lost over the wire, the client must retry. The fix is implementing Idempotency Keys backed by Redis:\n\n1. Client Sends an `Idempotency-Key` Header:\nEvery checkout intent generates a unique client-side UUID (e.g. `Idempotency-Key: order_94a2f8c1`).\n\n2. Atomic Lock via Redis `SET NX`:\nBefore touching the database or payment gateway, acquire an atomic key:\n`SET idempotency:order_94a2f8c1 \"IN_PROGRESS\" EX 120 NX`.\nIf Redis returns `null`, another request with this key is already running. Return `409 Conflict` immediately to eliminate concurrent race conditions.\n\n3. Execute & Cache Result Payload:\nRun the payment gateway charge and persist the database record. Once done, replace the Redis key with the final HTTP status and response payload with a 24-hour TTL: `SET idempotency:order_94a2f8c1 { status: 201, body: {...} } EX 86400`.\n\n4. Replay Idempotent Responses:\nIf a retried request hits the server with an existing finished key, skip database writes and external APIs entirely—simply return the cached response payload.\n\nIn distributed architectures, you cannot guarantee the network won't drop packets. The cleanest backend systems aren't the ones that hope requests never fail, but the ones where re-running an operation ten times produces the exact same outcome as running it once.\n\n#systemdesign #backend #redis",
+    "firstCommentText": "",
+    "mediaUrl": "https://res.cloudinary.com/difafacvw/image/upload/v1795881251/linkedin_posts/post_1795881251064_1795881251065.png",
+    "isLocalMedia": false,
+    "cardType": "code",
+    "publishedToLinkedIn": true,
+    "postUrn": "urn:li:share:7532471919015825408",
+    "postUrl": "https://www.linkedin.com/feed/update/urn:li:share:7532471919015825408/",
+    "firstCommentStatus": null,
+    "metrics": {
+      "impressions": 0,
+      "reactions": 0,
+      "comments": 0
+    },
+    "createdAt": "2026-11-28T15:54:12.673Z"
+  },
+  {
     "id": "post_1795798821606",
     "topic": "Connection Pooling in Node.js & PostgreSQL: The silent memory and socket bottleneck when traffic spikes",
     "language": "EN",
