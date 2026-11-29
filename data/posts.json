@@ -1,5 +1,26 @@
 [
   {
+    "id": "post_1795967429308",
+    "topic": "أهمية معالجة Concurrency و Race Conditions في قواعد البيانات وأنظمة الـ Backend",
+    "language": "AR",
+    "hook": "في أول مرة واجهت فيها مشكلة Race Condition في الـ Production، كنت فاكر إن الـ Database Transactions العادية كافية تضمن سلامة الداتا.. لكن لما ضرب الـ Traffic العالي، الواقع كان صدمة 😅",
+    "postText": "في أول مرة واجهت فيها مشكلة Race Condition في الـ Production، كنت فاكر إن الـ Database Transactions العادية كافية تضمن سلامة الداتا.. لكن لما ضرب الـ Traffic العالي، الواقع كان صدمة 😅\n\nالمشروع وسع والـ Concurrent Requests زادت، وبدأت تظهر كارثة من نوع خاص:\n- منتج متبقي منه قطعة واحدة بس، يتباع لـ 3 مستخدمين في نفس الملي ثانية!\n- رصيد محفظة إلكترونية يبقى بالسالب لأن 2 Requests اتنفذوا Parallel.\n- الـ Integration Tests نجحت 100% في الـ Local، لكن السيرفر انهار أول ما النسبة عليت.\n\nالسؤال هنا: ليه الـ Transaction العادية مش بتحمينا؟ لأن 2 Threads يقدروا يقرؤوا نفس الـ State القديمة في نفس اللحظة قبل ما أي حد فيهم يعمل Commit.\n\nعشان تحل المشكلة دي صح في الـ Production، عندك 4 أساليب هندسية مت مجربة:\n\n1. الـ Atomic SQL Operations (الحل الأسرع والأنضف):\nبدل ما تقرأ القيمة في الـ Application Layer وبعدين تعدل، خلي الـ Database ينفذ العملية فوري في نفس الـ Query:\n`UPDATE products SET stock = stock - 1 WHERE id = 42 AND stock >= 1;`\nلو الـ Affected Rows طلعت 0، يبقى الـ Stock خلص خلاص والـ Request يترفض فورا.\n\n2. الـ Pessimistic Locking (باستخدام SELECT FOR UPDATE):\nلو عندك Business Logic معقد ومحتاج تقرأ الداتا وتعمل Validations كتير قبل الـ Write، بتستخدم Row-Level Lock:\n`SELECT * FROM wallets WHERE user_id = 10 FOR UPDATE;`\nده بيجبر أي Request تاني يستنى لحد ما الـ Transaction الحالية تخلص Commit أو Rollback.\n\n3. الـ Optimistic Locking (أنسب للـ High Read Systems):\nبنضيف `version` Column في الجدول. وقت التحديث بنشيك على رقم الـ Version:\n`UPDATE accounts SET balance = 500, version = version + 1 WHERE id = 1 AND version = 2;`\nلو رجع 0 Affected Rows، بنعرف إن في Request تاني عدل البيانات قبلنا ونرجع Error أو نعمل Retry.\n\n4. الـ Distributed Locks (مع Redis & Redlock):\nلو العملية محتاجة Lock عبر أجهزة أو Microservices متعددة بتتعامل مع External APIs، بنستخدم Redis Key مع TTL عشان نضمن إن العملية بتشتغل مرة واحدة بس في الشبكة كلها.\n\nفي الآخر، الـ Database شاطر جداً بس أعمى! لو مش بتحدد له صراحة يمسك الـ Shared State إزاي، الـ Concurrency الكبيرة هتطير دقة بياناتك في ثواني.\n\n#backend #databases #systemdesign",
+    "firstCommentText": "",
+    "mediaUrl": "https://res.cloudinary.com/difafacvw/image/upload/v1795967426/linkedin_posts/post_1795967426810_1795967426811.png",
+    "isLocalMedia": false,
+    "cardType": "code",
+    "publishedToLinkedIn": true,
+    "postUrn": "urn:li:share:7532833370683129856",
+    "postUrl": "https://www.linkedin.com/feed/update/urn:li:share:7532833370683129856/",
+    "firstCommentStatus": null,
+    "metrics": {
+      "impressions": 0,
+      "reactions": 0,
+      "comments": 0
+    },
+    "createdAt": "2026-11-29T15:50:29.308Z"
+  },
+  {
     "id": "post_1795881252673",
     "topic": "Idempotency in REST APIs: Why network retries can duplicate payments or orders, and how to implement Idempotency-Key with Redis",
     "language": "EN",
