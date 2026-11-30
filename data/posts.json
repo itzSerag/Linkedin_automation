@@ -1,5 +1,26 @@
 [
   {
+    "id": "post_1796067828434",
+    "topic": "Designing High-Throughput REST APIs: Lessons from Database Connection Pooling and Caching",
+    "language": "EN",
+    "hook": "The first time I designed a high-throughput REST API expected to handle 10k RPS, I honestly thought putting Redis in front of PostgreSQL and bumping node-postgres pool size would solve everything. Then reality hit hard:",
+    "postText": "The first time I designed a high-throughput REST API expected to handle 10k RPS, I honestly thought putting Redis in front of PostgreSQL and bumping node-postgres pool size would solve everything. Then reality hit hard:\n\n- PostgreSQL CPU hit 98% despite a 90% cache hit ratio.\n- Client requests threw high-frequency ETIMEDOUT errors as DB pool connections were completely exhausted.\n- Node.js event loop lag spiked every time cache invalidation happened under heavy load.\n\nHere is the exact production playbook we implemented to stabilize the system at sub-30ms latency:\n\n1. Right-Sizing Pool Limits & Adding PgBouncer:\nIncreasing pool max connections to 200+ per container was actually killing Postgres with OS context-switching. We lowered application pool sizes to 25 and placed PgBouncer in transaction-pooling mode in front of the DB. Database CPU immediately dropped from 98% to 18% under peak traffic.\n\n2. Preventing Cache Stampedes with Singleflight Mutexes:\nWhen hot cache keys expired, 4,000 concurrent requests rushed to query the DB at the exact same millisecond. We implemented a local singleflight mutex pattern: only ONE request is permitted to recompute the cache while the remaining 3,999 wait or receive a Stale-While-Revalidate payload.\n\n3. Pre-Compiled JSON Payload Caching:\nInstead of pulling raw rows from DB/Redis and parsing heavy JSON arrays inside Node.js on every request, we store fully serialized JSON strings directly in Redis. The REST handler simply pipes raw Redis bytes to the HTTP response stream with zero CPU serialization overhead.\n\nA database connection pool is like a bank teller window. Opening 500 doors doesn't make tellers write faster—it just creates mass panic in the lobby. Keep pool sizes tight and protect your DB from redundant queries.\n\nThe most scalable API isn't the one with the biggest database server; it's the one designed to prevent requests from touching the database altogether.\n\n#backend #systemdesign #database",
+    "firstCommentText": "",
+    "mediaUrl": "https://res.cloudinary.com/difafacvw/image/upload/v1796067826/linkedin_posts/post_1796067826577_1796067826578.png",
+    "isLocalMedia": false,
+    "cardType": "benchmark",
+    "publishedToLinkedIn": true,
+    "postUrn": "urn:li:share:7533254475176656896",
+    "postUrl": "https://www.linkedin.com/feed/update/urn:li:share:7533254475176656896/",
+    "firstCommentStatus": null,
+    "metrics": {
+      "impressions": 0,
+      "reactions": 0,
+      "comments": 0
+    },
+    "createdAt": "2026-11-30T19:43:48.434Z"
+  },
+  {
     "id": "post_1795967429308",
     "topic": "أهمية معالجة Concurrency و Race Conditions في قواعد البيانات وأنظمة الـ Backend",
     "language": "AR",
