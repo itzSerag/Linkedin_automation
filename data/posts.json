@@ -1,5 +1,26 @@
 [
   {
+    "id": "post_1796181955767",
+    "topic": "أهمية معالجة Concurrency و Race Conditions في قواعد البيانات وأنظمة الـ Backend",
+    "language": "AR",
+    "hook": "في أول سنة لي كـ Backend Engineer، كنت فاكر إن الـ Database Transaction العادية بـ BEGIN و COMMIT كافية تحمي الداتا من أي مشكلة.. لكن مع أول Flash Sale في Production، اكتشفت يعني إيه Race Condition بجد 😅",
+    "postText": "في أول سنة لي كـ Backend Engineer، كنت فاكر إن الـ Database Transaction العادية بـ BEGIN و COMMIT كافية تحمي الداتا من أي مشكلة.. لكن مع أول Flash Sale في Production، اكتشفت يعني إيه Race Condition بجد 😅\n\nاللي حصل كان سيناريو كلاسيكي جداً:\n- 200 طلب شراء نزلوا في نفس الملي ثانية على آخر قطعة في الـ Inventory.\n- الـ Code قرا الـ Quantity بـ 1 في الـ Requests كلها في نفس اللحظة.\n- كل الـ Workers طرحوا 1 وعملوا Update.. والنتيجة: بعنا نفس القطعة 15 مرة وشيلنا Negative Inventory عالي!\n\nوقتها عرفت إن المشكلة مش في الـ DB نفسها، لكن في الـ Read-Modify-Write pattern الـ Naive اللي كتبته بأيدي.\n\nعشان كده، دي الـ Schema العملية اللي بنحل بيها Concurrency و Race Conditions في Production:\n\n1. الـ Atomic SQL Updates (للحالات البسيطة):\nبدل ما تقرأ الداتا بالأول في الـ App وتعدلها، ابعت الـ Execution للـ DB طالما العملية حاسبية بسيطة:\n`UPDATE products SET stock = stock - 1 WHERE id = 42 AND stock > 0;`\nهنا الـ Database Engine نفسه بيضمن إن الـ Decrement يحصل Atomicly لكل الـ Concurrent Requests بدون أي تدخل من الـ Application Memory.\n\n2. الـ Pessimistic Locking (مع SELECT FOR UPDATE):\nلو العملية محتاجة Checks معقدة في الـ Backend قبل ما تأخد القرار:\nبنستخدم `SELECT * FROM products WHERE id = 42 FOR UPDATE;`\nده بيعمل Row-level Lock فوراً، ويجبر أي Concurrent Transaction تحاول تقرأ نفس الـ Row إنها تنتظر لحد ما الأولى تعمل Commit أو Rollback.\n\n3. الـ Optimistic Locking (مع الـ Version Column):\nلو الـ Traffic عالي جداً والـ Pessimistic Locks هتسبب Socket Bottlenecks في الـ Connection Pool:\nبنزود `version` column في الـ Table. وقت الـ Update بنكتب:\n`UPDATE products SET stock = 0, version = version + 1 WHERE id = 42 AND version = 1;`\nلو رجع 0 affected rows، بنفهم إن في Request سبقنا، وهنا بنشغل Retry Mechanism شيك بـ Exponential Backoff.\n\n4. الـ Distributed Locks بـ Redis (في أنظمة الـ Microservices):\nلما تكون الـ Shared Resource بره الـ Relational DB اصلاً (زي External API Limit أو File Processing) والسيستم متوزع على عشرات الـ Containers، بنستخدم Redis مع Redlock Algorithm لعمل Distributed Lock صريح.\n\nفي الآخر، الـ Senior Engineer مش هو اللي بيكتب Code سريع بس، لكن اللي بيكتب Architecture يستحمل 1,000 Concurrent Requests في نفس الملي ثانية من غير ما يسبب Data Corruption.\n\n#backend #postgresql #systemdesign",
+    "firstCommentText": "",
+    "mediaUrl": "https://res.cloudinary.com/difafacvw/image/upload/v1796181954/linkedin_posts/post_1796181954108_1796181954109.png",
+    "isLocalMedia": false,
+    "cardType": "code",
+    "publishedToLinkedIn": true,
+    "postUrn": "urn:li:share:7533733160249913344",
+    "postUrl": "https://www.linkedin.com/feed/update/urn:li:share:7533733160249913344/",
+    "firstCommentStatus": null,
+    "metrics": {
+      "impressions": 0,
+      "reactions": 0,
+      "comments": 0
+    },
+    "createdAt": "2026-12-02T03:25:55.767Z"
+  },
+  {
     "id": "post_1796067828434",
     "topic": "Designing High-Throughput REST APIs: Lessons from Database Connection Pooling and Caching",
     "language": "EN",
