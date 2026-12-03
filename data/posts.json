@@ -1,5 +1,26 @@
 [
   {
+    "id": "post_1796285247886",
+    "topic": "Designing High-Throughput REST APIs: Lessons from Database Connection Pooling and Caching",
+    "language": "EN",
+    "hook": "The first time I designed a high-throughput REST API expected to handle 10k RPS, I honestly thought putting Redis in front of PostgreSQL and bumping node-postgres pool size would solve everything. Then reality hit hard:",
+    "postText": "The first time I designed a high-throughput REST API expected to handle 10k RPS, I honestly thought putting Redis in front of PostgreSQL and bumping node-postgres pool size would solve everything. Then reality hit hard:\n\n- The DB connection pool exhausted, causing request queues to back up.\n- The event loop got blocked by massive JSON parsing tasks.\n- Cache stampedes happened every time a popular key expired.\n\nScaling isn't just about adding more hardware; it's about minimizing the work done per request. Here is the architecture that fixed our production bottlenecks:\n\n1. Connection Pool Tuning: Don't just increase pool size indefinitely. A pool size that matches your database core count + disk spindles is often more performant than a massive number, which creates excessive context switching. Use PgBouncer as a middleware proxy to manage short-lived connections effectively.\n\n2. The 'Cache-Aside' Pattern with Soft TTLs: To prevent cache stampedes, we implemented 'Soft TTLs'. When a key expires, the first request triggers a background recompute, while existing requests briefly continue to serve the 'stale' cached data. This prevents the thundering herd from killing the database.\n\n3. Offloading Work: We moved intensive data transformation from the API layer to dedicated Worker Threads or materialized views in Postgres. Your API should be a traffic cop, not a warehouse worker.\n\n4. Batching Requests: Instead of sequential queries in a loop, we refactored to use DataLoader and CTEs (Common Table Expressions) to fetch entire object graphs in one round-trip.\n\nIn engineering, the main thread in Node.js is like a cashier in a busy restaurant: their job is to take orders and hand them to the kitchen, not to go into the kitchen and cook the steak themselves. Keep the main loop free, and let your infrastructure handle the heavy lifting. The best architecture is the one that prevents bottlenecks before you even write your first test.\n\n#nodejs #systemdesign #backend",
+    "firstCommentText": "",
+    "mediaUrl": "https://res.cloudinary.com/difafacvw/image/upload/v1796285246/linkedin_posts/post_1796285246056_1796285246057.png",
+    "isLocalMedia": false,
+    "cardType": "takeaways",
+    "publishedToLinkedIn": true,
+    "postUrn": "urn:li:share:7534166397271277568",
+    "postUrl": "https://www.linkedin.com/feed/update/urn:li:share:7534166397271277568/",
+    "firstCommentStatus": null,
+    "metrics": {
+      "impressions": 0,
+      "reactions": 0,
+      "comments": 0
+    },
+    "createdAt": "2026-12-03T08:07:27.886Z"
+  },
+  {
     "id": "post_1796181955767",
     "topic": "أهمية معالجة Concurrency و Race Conditions في قواعد البيانات وأنظمة الـ Backend",
     "language": "AR",
