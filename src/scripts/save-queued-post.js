@@ -34,6 +34,17 @@ if (!post.mediaUrl.startsWith('https://res.cloudinary.com/')) {
 }
 
 const posts = loadPosts();
+const existing = posts.find(item => item.id === post.id);
+if (existing) {
+  const sameDraft = ['topic', 'language', 'hook', 'postText', 'firstCommentText', 'mediaUrl', 'cardType', 'ideaId']
+    .every(key => (existing[key] || '') === (post[key] || ''));
+  if (existing.approvalStatus !== 'pending_approval' || !sameDraft) {
+    throw new Error('This post ID already exists with different content or is no longer awaiting approval.');
+  }
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'post_id=' + existing.id + '\n');
+  console.log('Reusing unchanged pending draft ' + existing.id + ' to retry Telegram delivery.');
+  process.exit(0);
+}
 const timezone = loadConfig().automation?.timezone || 'Africa/Cairo';
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
 const outstanding = posts.some(item =>

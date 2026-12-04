@@ -21,9 +21,9 @@ export async function sendTelegramMessage(text, { replyMarkup = null, parseMode 
     const payload = {
       chat_id: chatId,
       text,
-      parse_mode: parseMode,
       disable_web_page_preview: false
     };
+    if (parseMode) payload.parse_mode = parseMode;
     if (replyMarkup) payload.reply_markup = replyMarkup;
     const res = await axios.post(url, payload, { timeout: 15000 });
     return { success: true, data: res.data };

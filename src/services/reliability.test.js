@@ -63,7 +63,7 @@ test('Telegram reviews long posts and comments separately without interpreting c
     await sendPostForApproval(post);
     const review = calls.find(call => call.body.reply_markup);
     assert.ok(review);
-    assert.equal(review.body.parse_mode, null);
+    assert.equal(Object.hasOwn(review.body, 'parse_mode'), false);
     assert.ok(review.body.text.includes(post.postText));
     assert.equal(calls.length, 3);
   } finally {
