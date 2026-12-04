@@ -1,5 +1,31 @@
 [
   {
+    "id": "post_1796423896072",
+    "topic": "أهمية معالجة Concurrency و Race Conditions في الـ Database",
+    "language": "AR",
+    "hook": "تخيل كود بسيط بيعمل سحب فلوس: بتعمل SELECT لـ balance الحساب وتلاقيه 100 جنيه، وبعدها بتعمل UPDATE وتخليه 50. الكود ده شغال زي الفل في الـ Local، لحد ما 2 Requests يوصلوا في نفس ال",
+    "postText": "تخيل كود بسيط بيعمل سحب فلوس: بتعمل SELECT لـ balance الحساب وتلاقيه 100 جنيه، وبعدها بتعمل UPDATE وتخليه 50. الكود ده شغال زي الفل في الـ Local، لحد ما 2 Requests يوصلوا في نفس اللحظة بالظبط في الـ Production 😅\n\nساعتها الـ 2 Requests بيقروا الـ balance إنها 100، والاتنين بينفذوا الـ UPDATE، وفي الآخر المستخدم بيسحب 100 جنيه ورصيده بيتخصم منه 50 بس!\n\nدي المشكلة المشهورة باسم Race Condition. بتحصل لما أكتر من Request يحاولوا يقروا ويعدلوا في نفس الداتا في نفس الوقت.\n\nأول فكرة بتيجي في البال هي استخدام Database Transactions. لكن في الحقيقة الـ Transaction العادية بـ BEGIN و COMMIT مش بتمنع الـ Race Condition لو انت بتعتمد على قراءة قديمة في الكود بتاعك.\n\nطب إيه الحلول البسيطة؟\n\n1. Atomic Operations:\nبدل ما تقرا الداتا في Node.js وتعدلها، خلي الداتابيز تعمل العملية في خطوة واحدة:\nUPDATE accounts SET balance = balance - 50 WHERE id = 1 AND balance >= 50;\nالداتابيز هنا بتضمن إن الخصم هيتم صح من غير ما رصيد ينزل بالسالب.\n\n2. Explicit Locking (SELECT FOR UPDATE):\nلو الكود معقد وفيه شروط كتير، بتستخدم SELECT ... FOR UPDATE عشان تقفل الصف لحد ما الـ Transaction تخلص.\n\nالـ Trade-off البسيط هنا: الـ Locking بيضمن دقة البيانات 100%، لكن كثرة استخدامه على نفس الصفوف ممكن يقلل السرعة وقت الـ Traffic العالي.\n\nالخلاصة: متعتمدش على Application Logic بس لوحده وقت الـ Concurrency، وخلي الداتابيز هي المسئولة عن سلامة أرقامك.\n\n#backend #postgresql #systemdesign",
+    "firstCommentText": "",
+    "mediaUrl": "https://res.cloudinary.com/difafacvw/image/upload/v1796423895/linkedin_posts/preview_1796423892263_1796423892264.png",
+    "isLocalMedia": false,
+    "cardType": "code",
+    "approvalStatus": "pending_approval",
+    "approvedAt": null,
+    "publishedToLinkedIn": false,
+    "postUrn": null,
+    "postUrl": null,
+    "firstCommentStatus": null,
+    "publishError": null,
+    "ideaId": null,
+    "source": "dashboard",
+    "metrics": {
+      "impressions": 0,
+      "reactions": 0,
+      "comments": 0
+    },
+    "createdAt": "2026-12-04T22:38:49.448Z"
+  },
+  {
     "id": "post_1796397750124",
     "topic": "أهمية معالجة Concurrency و Race Conditions في قواعد البيانات وأنظمة الـ Backend",
     "language": "AR",
