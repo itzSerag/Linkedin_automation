@@ -9,8 +9,8 @@
     "mediaUrl": "https://res.cloudinary.com/difafacvw/image/upload/v1796423895/linkedin_posts/preview_1796423892263_1796423892264.png",
     "isLocalMedia": false,
     "cardType": "code",
-    "approvalStatus": "pending_approval",
-    "approvedAt": null,
+    "approvalStatus": "publishing",
+    "approvedAt": "2026-12-04T22:51:47.333Z",
     "publishedToLinkedIn": false,
     "postUrn": null,
     "postUrl": null,
@@ -23,7 +23,8 @@
       "reactions": 0,
       "comments": 0
     },
-    "createdAt": "2026-12-04T22:38:49.448Z"
+    "createdAt": "2026-12-04T22:38:49.448Z",
+    "approvalDecision": "approve"
   },
   {
     "id": "post_1796397750124",
