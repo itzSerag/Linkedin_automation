@@ -1,5 +1,26 @@
 [
   {
+    "id": "post_1796397750124",
+    "topic": "أهمية معالجة Concurrency و Race Conditions في قواعد البيانات وأنظمة الـ Backend",
+    "language": "AR",
+    "hook": "يا جماعة، إيه حوار الـ Race Conditions اللي بتضرب في الـ Production حتى وإنت مستخدم Database Transactions؟ ليه تيمات بتلاقي Stock بالسالب أو رصيد اتسحب مرتين رغم إن الكود متغلف بـ BEGIN و COMMIT؟ الموضوع أبسط بكتير مما تتخيل:",
+    "postText": "يا جماعة، إيه حوار الـ Race Conditions اللي بتضرب في الـ Production حتى وإنت مستخدم Database Transactions؟ ليه تيمات بتلاقي Stock بالسالب أو رصيد اتسحب مرتين رغم إن الكود متغلف بـ BEGIN و COMMIT؟ الموضوع أبسط بكتير مما تتخيل:\n\nالمشكلة دايماً بتبدأ من الـ Anti-pattern الكلاسيكي اللي بنسميه Read-Modify-Write:\n- السيرفر بيقرا الداتا من الـ DB: بنعمل SELECT للـ stock ويطلع 1.\n- الكود بيعمل Check في الـ Node.js memory: هل الـ stock أكبر من صفر؟ أه تمام.\n- السيرفر بينفذ: UPDATE للـ stock ويخليه 0.\n\nلو جه 2 Requests في نفس الميلي ثانية بالظبط؟ الاتنين هيقرأوا إن الـ stock = 1، والاتنين هيعدوا من الـ if condition، والاتنين هينفذوا الـ UPDATE.. والـ Stock فجأة ينزل بالسالب لمنتج مفيش منه غير قطعة واحدة 😅 الـ Transaction العادية بـ Default Isolation Level في PostgreSQL مش بتمنع أبداً إن اتنين يقرأوا نفس الـ Row في نفس اللحظة!\n\nعشان تعالج الـ Concurrency صح في Production، عندك 3 حلول عملية حسب طبيعة الـ Flow:\n\n1. الـ Atomic SQL Update (الأسرع والأبسط على الإطلاق):\nبدل ما تقرأ الأول وبعدين تحسب في الـ Node.js، خلي الـ DB هي اللي تحسب وتضمن الشرط في Query واحدة:\nUPDATE products SET stock = stock - 1 WHERE id = 1 AND stock > 0;\nلو الـ Affected Rows رجعت بـ 0، بتعرف فوراً إن الـ Item خلص من غير أي Locks معقدة.\n\n2. الـ Pessimistic Locking بـ SELECT ... FOR UPDATE:\nلو عندك Business Logic معقد محتاج تحقق من شروط تانية قبل الخصم، بتطلب Lock صريح على مستوى السطر:\nSELECT stock FROM products WHERE id = 1 FOR UPDATE;\nهنا أي Request تاني بيحاول يقرب من نفس الـ Row هيقف يستنى في الـ Queue لحد ما الـ Transaction الأولى تخلص وتعمل COMMIT. حل ممتاز للتحويلات المالية والـ Wallets.\n\n3. الـ Optimistic Locking بـ Version Column:\nلو السيستم عليه Traffic عالي جداً وتضارب الريكويستات نادر، بتضيف عمود version في الجدول، والـ Update بيعتمد عليه:\nUPDATE accounts SET balance = 500, version = version + 1 WHERE id = 1 AND version = 5;\nلو حد سبق وعدل الـ Version، الـ Query بتفشل والـ Application بيعمل Retry نظيف.\n\nفي الآخر، الـ Database Transactions معمولة عشان تضمن الـ Atomicity لو السيرفر وقع في النص، مش عشان تمنع الـ Concurrency Conflict بالنيابة عنك بدون Lock واضح أو Atomic Update.\n\n#backend #postgresql #systemdesign",
+    "firstCommentText": "",
+    "mediaUrl": "https://res.cloudinary.com/difafacvw/image/upload/v1796397748/linkedin_posts/post_1796397748259_1796397748260.png",
+    "isLocalMedia": false,
+    "cardType": "code",
+    "publishedToLinkedIn": true,
+    "postUrn": "urn:li:share:7534638265413316609",
+    "postUrl": "https://www.linkedin.com/feed/update/urn:li:share:7534638265413316609/",
+    "firstCommentStatus": null,
+    "metrics": {
+      "impressions": 0,
+      "reactions": 0,
+      "comments": 0
+    },
+    "createdAt": "2026-12-04T15:22:30.124Z"
+  },
+  {
     "id": "post_1796285247886",
     "topic": "Designing High-Throughput REST APIs: Lessons from Database Connection Pooling and Caching",
     "language": "EN",
