@@ -1,3 +1,4 @@
+import { validatePostText } from './services/postValidation.js';
 import express from 'express';
 import cors from 'cors';
 import path from 'path';
@@ -29,7 +30,8 @@ import {
 import { testCloudinaryConnection, uploadImageToCloudinary } from './services/cloudinary.js';
 import { generateVisualCard } from './services/visualCard.js';
 import { testTelegramConnection } from './services/telegram.js';
-import { executePostPipeline, publishExistingDraft } from './services/scheduler.js';
+import { dispatchWorkflow, refreshWorkflowPosts } from './services/githubActions.js';
+import { executePostPipeline } from './services/scheduler.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -84,11 +86,50 @@ function parseCsvRows(csvContent) {
   return rows;
 }
 
-app.use(cors());
+function isPublicCloudinaryUrl(value) {
+  try {
+    const url = new URL(String(value || ''));
+    return url.protocol === 'https:' &&
+      url.hostname === 'res.cloudinary.com' &&
+      !url.username &&
+      !url.password;
+  } catch {
+    return false;
+  }
+}
+
+function toApprovalWorkflowInputs(draft, { firstCommentText } = {}) {
+  validatePostText(draft?.postText);
+  const postId = String(draft?.id || ('post_' + Date.now()));
+  const postText = String(draft?.postText || '');
+  const mediaUrl = String(draft?.mediaUrl || '');
+
+  if (!/^post_[0-9]{5,20}$/.test(postId)) {
+    throw new Error('The post ID is invalid.');
+  }
+  if (!postText.trim() || postText.length > 3000) {
+    throw new Error('The post text is empty or too long for Telegram approval.');
+  }
+  if (!isPublicCloudinaryUrl(mediaUrl)) {
+    throw new Error('A public Cloudinary visual is required before requesting approval.');
+  }
+
+  return {
+    post_id: postId,
+    topic: String(draft.topic || 'Engineering post').slice(0, 180),
+    language: String(draft.language || 'EN').slice(0, 8),
+    hook: String(draft.hook || postText.slice(0, 80)).slice(0, 180),
+    post_text: postText,
+    first_comment_text: String(firstCommentText ?? draft.firstCommentText ?? '').slice(0, 1000),
+    media_url: mediaUrl,
+    card_type: String(draft.cardType || draft.visualCard?.type || 'takeaways').slice(0, 40),
+    idea_id: String(draft.ideaId || '')
+  };
+}
+app.use(cors({ origin: ['http://localhost:3000', 'http://127.0.0.1:3000'] }));
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
-// Always serve uploaded and generated media statically
 app.use('/media', express.static(path.join(__dirname, 'public', 'media')));
 
 // Serve the built React app when present. The older public UI is intentionally not a fallback.
@@ -110,6 +151,10 @@ app.get('/api/status', (req, res) => {
   const posts = loadPosts();
 
   res.json({
+    approval: {
+      ready: Boolean(currentEnv.GITHUB_DISPATCH_TOKEN && currentEnv.GITHUB_REPOSITORY && currentEnv.TELEGRAM_WEBHOOK_URL),
+      missing: ['GITHUB_DISPATCH_TOKEN', 'GITHUB_REPOSITORY', 'TELEGRAM_WEBHOOK_URL'].filter(key => !currentEnv[key])
+    },
     linkedin: linkedinStatus,
     ai: {
       provider: config.ai?.provider || 'gemini',
@@ -158,18 +203,28 @@ app.get('/api/config', (req, res) => {
 
 app.post('/api/config', (req, res) => {
   const { profile, ai, automation, style, envUpdates } = req.body;
+  for (const value of [profile, ai, automation, style, envUpdates]) {
+    if (value !== undefined && (!value || typeof value !== 'object' || Array.isArray(value))) return res.status(400).json({ error: 'Settings sections must be objects.' });
+  }
+  if (envUpdates && Object.values(envUpdates).some(v => typeof v !== 'string' || /[\r\n]/.test(v))) return res.status(400).json({ error: 'Credential values must be single-line text.' });
   const currentConfig = loadConfig();
 
   if (style?.customSystemPrompt !== undefined && (typeof style.customSystemPrompt !== 'string' || style.customSystemPrompt.length > 12000)) {
     return res.status(400).json({ error: 'Custom post prompt must be text no longer than 12,000 characters.' });
   }
-  if (style?.visualStyle !== undefined && !['auto', 'paper', 'painted', 'blueprint', 'brutalist', 'terminal'].includes(style.visualStyle)) {
+  if (style?.visualStyle !== undefined && !['auto', 'editorial', 'paper', 'painted', 'blueprint', 'brutalist', 'terminal'].includes(style.visualStyle)) {
     return res.status(400).json({ error: 'Unsupported visual card style.' });
   }
   if (style?.visualTheme !== undefined && !['auto', 'indigo', 'emerald', 'violet', 'amber', 'cyan'].includes(style.visualTheme)) {
     return res.status(400).json({ error: 'Unsupported visual card accent.' });
   }
 
+  if (style?.humorLevel !== undefined && !['none', 'light'].includes(style.humorLevel)) return res.status(400).json({ error: 'Choose no humor or light humor.' });
+  if (automation?.timezone) {
+    try { new Intl.DateTimeFormat('en', { timeZone: automation.timezone }); } catch { return res.status(400).json({ error: 'Invalid timezone.' }); }
+  }
+  if (automation?.languageMode && !['EN', 'AR', 'alternate'].includes(automation.languageMode)) return res.status(400).json({ error: 'Invalid language mode.' });
+  if (ai?.provider && !['gemini', 'openai'].includes(ai.provider)) return res.status(400).json({ error: 'Invalid AI provider.' });
   if (profile) currentConfig.profile = { ...currentConfig.profile, ...profile };
   if (ai) currentConfig.ai = { ...currentConfig.ai, ...ai };
   if (automation) {
@@ -189,7 +244,8 @@ app.post('/api/config', (req, res) => {
   if (envUpdates && typeof envUpdates === 'object') {
     const cleanUpdates = {};
     for (const [k, v] of Object.entries(envUpdates)) {
-      if (typeof v === 'string' && v && !v.includes('••••')) {
+      const allowed = ['GEMINI_API_KEY', 'OPENAI_API_KEY', 'CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'];
+      if (allowed.includes(k) && typeof v === 'string' && v && !/[\r\n]/.test(v) && !v.includes('••••')) {
         cleanUpdates[k] = v;
       }
     }
@@ -273,8 +329,8 @@ app.post('/api/ideas/ai-generate', async (req, res) => {
 });
 
 // 4. Posts & Metrics Loop
-app.get('/api/posts', (req, res) => {
-  res.json(loadPosts());
+app.get('/api/posts', async (req, res) => {
+  try { res.json(await refreshWorkflowPosts()); } catch (error) { res.status(503).json({ error: error.message }); }
 });
 
 app.post('/api/posts/:id/metrics', (req, res) => {
@@ -358,7 +414,7 @@ app.post('/api/posts/import-csv', (req, res) => {
 
     res.json({
       success: true,
-      message: `Imported and trained on top ${topPosts.length} posts!`,
+      message: `Imported ${topPosts.length} writing references.`,
       count: topPosts.length
     });
   } catch (err) {
@@ -423,41 +479,82 @@ app.get('/api/telegram/auto-detect', async (req, res) => {
   }
 });
 
-// 7. Manual Pipeline Trigger (Full Generate + Publish)
+// 7. Generate a draft and queue it for Telegram approval
 app.post('/api/run-now', async (req, res) => {
-  const { topic, language, forcePublish } = req.body;
+  const { topic, language } = req.body;
   try {
+    await refreshWorkflowPosts();
     const result = await executePostPipeline({
       isManual: true,
       topicOverride: topic || null,
       languageOverride: language || null,
-      forcePublish: forcePublish === true
+      forcePublish: false
     });
-    res.json(result);
+
+    if (!result.post) {
+      return res.json(result);
+    }
+
+    const config = loadConfig();
+    const automation = config.automation || {};
+    const inputs = toApprovalWorkflowInputs(result.post, {
+      firstCommentText: automation.autoPostFirstComment ? result.post.firstCommentText : ''
+    });
+
+    try {
+      await dispatchWorkflow('queue-post.yml', inputs);
+    } catch (error) {
+      const posts = loadPosts();
+      const localPost = posts.find(post => post.id === result.post.id);
+      if (localPost) {
+        localPost.approvalStatus = 'queue_failed';
+        localPost.publishError = error.message;
+        savePosts(posts);
+      }
+      return res.status(503).json({ error: error.message, postId: result.post.id });
+    }
+
+    return res.status(202).json({
+      ...result,
+      queued: true,
+      approvalRequired: true,
+      message: 'Post and visual sent to GitHub Actions for Telegram approval.'
+    });
   } catch (error) {
-    console.error('Pipeline manual execution failed:', error);
-    res.status(500).json({ error: error.message || 'Pipeline execution failed' });
+    console.error('Manual draft generation failed:', error.message || error);
+    return res.status(500).json({ error: error.message || 'Draft generation failed' });
   }
 });
-
-// 7.1 Publish Existing Previewed Draft (Direct Publish - Zero Duplicate Generation)
+// 7.1 Queue the previewed draft for Telegram approval
 app.post('/api/publish-draft', async (req, res) => {
   const { draft } = req.body;
   if (!draft || typeof draft.postText !== 'string' || !draft.postText.trim()) {
-    return res.status(400).json({ error: 'Valid draft with postText is required' });
+    return res.status(400).json({ error: 'Valid draft with postText is required.' });
   }
-  if (draft.isMock) {
-    return res.status(422).json({ error: draft.warning || 'Fallback previews cannot be published.' });
+  if (draft.isMock || draft.warning) {
+    return res.status(422).json({ error: draft.warning || 'Fallback previews cannot be sent for approval.' });
   }
+
   try {
-    const result = await publishExistingDraft(draft);
-    res.json(result);
+    const config = loadConfig();
+    const automation = config.automation || {};
+    const inputs = toApprovalWorkflowInputs(draft, {
+      firstCommentText: automation.autoPostFirstComment ? draft.firstCommentText : ''
+    });
+    await dispatchWorkflow('queue-post.yml', inputs);
+
+    return res.status(202).json({
+      success: true,
+      queued: true,
+      approvalRequired: true,
+      postId: inputs.post_id,
+      message: 'The draft was queued in GitHub Actions. Telegram will send it for approval after it is saved.'
+    });
   } catch (error) {
-    console.error('Direct draft publishing failed:', error);
-    res.status(500).json({ error: error.message || 'Failed to publish draft' });
+    console.error('Could not queue draft for Telegram approval:', error.message || error);
+    return res.status(503).json({ error: error.message || 'Could not send the draft for approval.' });
   }
 });
-
 // 8. Preview Generator (Draft + Visual Card)
 app.post('/api/generate-preview', async (req, res) => {
   const { topic, language } = req.body;
@@ -477,6 +574,7 @@ app.post('/api/generate-preview', async (req, res) => {
       targetLang = language || automation.nextLanguage || 'EN';
     }
 
+    let chosenIdeaId = ideas.find(i => i.status === 'pending' && i.topic === topic && i.language === targetLang)?.id || null;
     // 2. Select topic from idea bank if not specified
     let chosenTopic = topic;
     if (!chosenTopic) {
@@ -484,6 +582,7 @@ app.post('/api/generate-preview', async (req, res) => {
                           (automation.languageMode === 'alternate' ? ideas.find(i => i.status === 'pending') : null);
       if (pendingIdea) {
         chosenTopic = pendingIdea.topic;
+        chosenIdeaId = pendingIdea.id;
         if (automation.languageMode === 'alternate') {
           targetLang = pendingIdea.language || targetLang;
         }
@@ -500,8 +599,10 @@ app.post('/api/generate-preview', async (req, res) => {
       level: profile.yearsOfExperience || 'Mid'
     });
 
-    if (draft?.isMock && !draft.warning) {
-      draft.warning = 'AI generation is unavailable. This fallback preview cannot be published.';
+    if (draft?.isMock) {
+      return res.status(503).json({
+        error: 'The AI models could not finish this draft. Hydrogen, 3.8 Flash, and 3.5 Flash were tried. Please try again shortly. Nothing was published.'
+      });
     }
 
     // Generate real visual card for preview
@@ -525,7 +626,9 @@ app.post('/api/generate-preview', async (req, res) => {
       isArabic: targetLang === 'AR'
     });
 
-    const uploadRes = await uploadImageToCloudinary(cardBuffer, `preview_${Date.now()}`);
+    const uploadRes = await uploadImageToCloudinary(cardBuffer, 'preview_' + Date.now(), { requireRemote: true });
+    draft.id = 'post_' + Date.now();
+    draft.ideaId = chosenIdeaId;
     draft.mediaUrl = uploadRes.secure_url || uploadRes.url;
     draft.cardType = cardData.type || 'takeaways';
 
@@ -538,11 +641,18 @@ app.post('/api/generate-preview', async (req, res) => {
 // 9. LinkedIn OAuth Endpoints
 app.get('/api/auth/linkedin/url', (req, res) => {
   const url = getLinkedInAuthUrl();
-  res.json({ url });
+  const state = new URL(url).searchParams.get('state');
+  res.cookie('linkedin_oauth_state', state, { httpOnly: true, sameSite: 'lax', maxAge: 600000 });
+  res.redirect(url);
 });
 
 app.get('/api/auth/linkedin/callback', async (req, res) => {
-  const { code, error, error_description } = req.query;
+  const { code, state, error, error_description } = req.query;
+  const savedState = (req.headers.cookie || '').split(';').map(v => v.trim()).find(v => v.startsWith('linkedin_oauth_state='))?.split('=')[1];
+  res.clearCookie('linkedin_oauth_state');
+  if (typeof state !== 'string' || !savedState || state !== savedState) {
+    return res.status(400).send('LinkedIn login expired or is invalid. Start Connect LinkedIn again.');
+  }
   const currentEnv = loadEnv();
   const appUrl = currentEnv.APP_URL || 'http://localhost:3000';
 
@@ -562,7 +672,7 @@ app.get('/api/auth/linkedin/callback', async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, '127.0.0.1', () => {
   console.log(`\n======================================================`);
   console.log(`🚀 LinkedIn Automation Server running at http://localhost:${PORT}`);
   console.log(`📊 For local dashboard development, run npm run dev (frontend on :3000)`);

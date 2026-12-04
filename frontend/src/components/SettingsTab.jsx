@@ -1,15 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, Button, Input, Textarea, Select, Badge, LinkedInIcon } from './ui';
-import {
-  Settings,
-  Cpu,
-  Cloud,
-  Send,
-  ExternalLink,
-  FlaskConical,
-  Check,
-  Scan
-} from 'lucide-react';
+import { Card, Button, Input, Textarea, Select, Badge, LinkedInIcon } from './ui';
+import { Settings, Cpu, Cloud, Send, ExternalLink, FlaskConical, Check, Scan } from 'lucide-react';
 
 export default function SettingsTab({
   config = {},
@@ -24,7 +15,7 @@ export default function SettingsTab({
   isSaving
 }) {
   const [aiProvider, setAiProvider] = useState('gemini');
-  const [geminiModel, setGeminiModel] = useState('gemini-2.5-pro');
+  const [geminiModel, setGeminiModel] = useState('gemini-4-hydrogen');
   const [openaiModel, setOpenaiModel] = useState('gpt-4o');
 
   const [geminiKey, setGeminiKey] = useState('');
@@ -42,20 +33,22 @@ export default function SettingsTab({
   const [endingStyle, setEndingStyle] = useState('strong_conclusion');
   const [includeGithubInComment, setIncludeGithubInComment] = useState('false');
   const [customSystemPrompt, setCustomSystemPrompt] = useState('');
-  const [visualStyle, setVisualStyle] = useState('auto');
+  const [humorLevel, setHumorLevel] = useState('light');
+  const [visualStyle, setVisualStyle] = useState('editorial');
   const [visualTheme, setVisualTheme] = useState('auto');
 
   useEffect(() => {
     if (config.ai) {
       setAiProvider(config.ai.provider || 'gemini');
-      setGeminiModel(config.ai.geminiModel || 'gemini-2.5-pro');
+      setGeminiModel(config.ai.geminiModel || 'gemini-4-hydrogen');
       setOpenaiModel(config.ai.openaiModel || 'gpt-4o');
     }
     if (config.style) {
+      setHumorLevel(config.style.humorLevel || 'light');
       setEndingStyle(config.style.endingStyle || 'strong_conclusion');
       setIncludeGithubInComment(String(config.style.includeGithubInComment ?? false));
       setCustomSystemPrompt(config.style.customSystemPrompt || '');
-      setVisualStyle(config.style.visualStyle || 'auto');
+      setVisualStyle('editorial');
       setVisualTheme(config.style.visualTheme || 'auto');
     }
     if (config.automation) {
@@ -79,12 +72,13 @@ export default function SettingsTab({
       ai: { provider: aiProvider, geminiModel, openaiModel },
       style: {
         endingStyle,
+        humorLevel,
         includeGithubInComment: includeGithubInComment === 'true',
         customSystemPrompt,
         visualStyle,
         visualTheme,
         preserveEnglishConcepts: true,
-        tone: 'Ultra-human, pragmatic, engineering-first, zero corporate buzzwords'
+        tone: 'Simple, friendly, practical, with a little developer humor'
       },
       automation: {
         enabled: autoSchedule === 'true',
@@ -151,7 +145,8 @@ export default function SettingsTab({
             <div className="space-y-1">
               <label className="text-xs font-semibold text-slate-300">Gemini Model</label>
               <Select value={geminiModel} onChange={(e) => setGeminiModel(e.target.value)}>
-                <option value="gemini-2.5-pro">Gemini 2.5 Pro (Deep Senior Voice)</option>
+                <option value="gemini-4-hydrogen">Gemini Hydrogen</option>
+                <option value="gemini-3.5-flash">Gemini 3.5 Flash</option>
                 <option value="gemini-2.5-flash">Gemini 2.5 Flash (Ultra Fast)</option>
                 <option value="gemini-3.8-flash">Gemini 3.8 Flash (Preview)</option>
                 <option value="gemini-2.0-flash-thinking-exp">Gemini 2.0 Flash Thinking</option>
@@ -277,7 +272,7 @@ export default function SettingsTab({
               </div>
               <div>
                 <h3 className="text-base font-bold text-slate-100">Telegram Notifications</h3>
-                <p className="text-xs text-slate-400">Sends instant post confirmation, live LinkedIn link, and visual card</p>
+                <p className="text-xs text-slate-400">Sends the full post and visual for approval before LinkedIn publishing</p>
               </div>
             </div>
             <Button type="button" variant="outline" size="sm" onClick={onTestTelegram} className="flex items-center gap-1.5">
@@ -326,7 +321,7 @@ export default function SettingsTab({
               </div>
               <div>
                 <h3 className="text-base font-bold text-slate-100">Cloudinary CDN Media Storage</h3>
-                <p className="text-xs text-slate-400">Hosts all generated visual cards and post media</p>
+                <p className="text-xs text-slate-400">Stores the public image required for Telegram review and LinkedIn publishing</p>
               </div>
             </div>
             <Button type="button" variant="outline" size="sm" onClick={onTestCloudinary} className="flex items-center gap-1.5">
@@ -389,6 +384,14 @@ export default function SettingsTab({
               <Badge variant="success">Always Active</Badge>
             </div>
 
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-300" htmlFor="humor-level">A little humor</label>
+              <Select id="humor-level" value={humorLevel} onChange={e => setHumorLevel(e.target.value)}>
+                <option value="light">One small joke, when it fits</option>
+                <option value="none">Keep it straight</option>
+              </Select>
+              <p className="text-xs text-slate-500">Posts use simple words and short explanations in both modes.</p>
+            </div>
             <div className="sm:col-span-2 space-y-2">
               <div className="flex items-center justify-between gap-3">
                 <label className="text-xs font-semibold text-slate-300" htmlFor="custom-post-system-prompt">Custom post system prompt</label>
@@ -404,21 +407,16 @@ export default function SettingsTab({
                 className="font-mono text-xs leading-relaxed"
               />
               <p className="text-xs text-slate-500">
-                Your prompt replaces the built-in writing instructions. The output schema and publishing checks remain enforced. Commit <code>config.json</code> for scheduled GitHub runs to use changes. {customSystemPrompt.length.toLocaleString()} / 12,000 characters.
+                Your directions extend the built-in simple-writing rules. The output schema and publishing checks remain enforced. Commit <code>config.json</code> for scheduled GitHub runs to use changes. {customSystemPrompt.length.toLocaleString()} / 12,000 characters.
               </p>
             </div>
 
             <div className="space-y-1">
               <label className="text-xs font-semibold text-slate-300">Visual card style</label>
               <Select value={visualStyle} onChange={(e) => setVisualStyle(e.target.value)}>
-                <option value="auto">Let the AI choose</option>
-                <option value="paper">Paper / editorial</option>
-                <option value="painted">Painted / expressive</option>
-                <option value="blueprint">Blueprint</option>
-                <option value="brutalist">Brutalist</option>
-                <option value="terminal">Terminal</option>
+                <option value="editorial">Bright editorial — adapts to each post</option>
               </Select>
-              <p className="text-xs text-slate-500">A fixed style overrides the model’s choice.</p>
+              <p className="text-xs text-slate-500">The composition adapts to code, comparisons, or takeaways.</p>
             </div>
 
             <div className="space-y-1">
@@ -442,7 +440,7 @@ export default function SettingsTab({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1">
-              <label className="text-xs font-medium text-slate-400">Automated Publishing</label>
+              <label className="text-xs font-medium text-slate-400">Daily draft preparation</label>
               <Select value={autoSchedule} onChange={(e) => setAutoSchedule(e.target.value)}>
                 <option value="false">Disabled (Manual Only)</option>
                 <option value="true">Enabled (GitHub Actions)</option>

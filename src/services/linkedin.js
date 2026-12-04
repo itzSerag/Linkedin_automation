@@ -1,15 +1,17 @@
+import { randomBytes } from 'node:crypto';
+import { validatePostText } from './postValidation.js';
 import axios from 'axios';
 import fs from 'fs';
 import path from 'path';
 import { loadEnv, updateEnv } from '../config.js';
 
-const LINKEDIN_API_VERSION = '202511';
+const LINKEDIN_API_VERSION = '202608';
 
 export function getLinkedInAuthUrl() {
   const env = loadEnv();
   const clientId = env.LINKEDIN_CLIENT_ID;
   const redirectUri = encodeURIComponent(env.LINKEDIN_REDIRECT_URI);
-  const state = 'linkedin_auth_' + Date.now();
+  const state = randomBytes(32).toString('hex');
   const scope = encodeURIComponent('w_member_social openid profile email');
 
   return `https://www.linkedin.com/oauth/v2/authorization?response_type=code&client_id=${clientId}&redirect_uri=${redirectUri}&state=${state}&scope=${scope}`;
@@ -41,12 +43,14 @@ export async function exchangeOAuthCode(code) {
     const memberId = userRes.data.sub;
     const memberName = userRes.data.name || `${userRes.data.given_name || ''} ${userRes.data.family_name || ''}`.trim();
 
-    updateEnv({
+    if (!accessToken || !memberId) throw new Error('LinkedIn returned an incomplete account response.');
+    const saved = updateEnv({
       LINKEDIN_ACCESS_TOKEN: accessToken,
       LINKEDIN_MEMBER_ID: memberId,
       LINKEDIN_TOKEN_EXPIRY: expiryDate
     });
 
+    if (!saved) throw new Error('Could not save the LinkedIn connection.');
     return {
       success: true,
       memberId,
@@ -121,42 +125,44 @@ export async function publishLinkedInPost({ text, imageBuffer, imageUrl, firstCo
   const memberId = env.LINKEDIN_MEMBER_ID;
 
   if (!accessToken || !memberId) {
-    return {
-      success: false,
-      isMock: true,
-      message: 'LinkedIn account not connected. Saved as local draft.'
-    };
+    throw new Error('LinkedIn access token or member ID is missing. Connect LinkedIn before approving a post.');
+  }
+  if (typeof text !== 'string' || !text.trim()) {
+    throw new Error('A non-empty post is required before publishing.');
   }
 
-  let finalBuffer = imageBuffer;
+  let finalBuffer = Buffer.isBuffer(imageBuffer) ? imageBuffer : null;
   if (!finalBuffer && imageUrl) {
     try {
       if (imageUrl.startsWith('http://localhost') || imageUrl.startsWith('/media/')) {
-        const localPath = path.resolve('src/public' + imageUrl.replace(/^https?:\/\/[^\/]+/, ''));
+        const localPath = path.resolve('src/public' + imageUrl.replace(/^https?:\/\/[^/]+/, ''));
         if (fs.existsSync(localPath)) {
           finalBuffer = fs.readFileSync(localPath);
         }
       } else {
+        if (!imageUrl.startsWith('https://')) {
+          throw new Error('The visual URL must use HTTPS.');
+        }
         const imgRes = await axios.get(imageUrl, { responseType: 'arraybuffer', timeout: 15000 });
         finalBuffer = Buffer.from(imgRes.data);
       }
     } catch (fetchErr) {
-      console.warn('Failed to fetch image from URL for LinkedIn upload:', fetchErr.message);
+      throw new Error('Could not load the approved visual. No LinkedIn post was created: ' + fetchErr.message);
     }
   }
 
-  let imageUrn = null;
-  if (finalBuffer) {
-    try {
-      imageUrn = await uploadImageToLinkedIn(finalBuffer);
-    } catch (imgErr) {
-      console.warn('Image upload to LinkedIn failed, falling back to text-only post:', imgErr.message);
-    }
+  if (!finalBuffer || finalBuffer.length === 0) {
+    throw new Error('The approved visual is missing or inaccessible. No text-only post was created.');
   }
 
-  // Prepare Post Body for /rest/posts with escaped Little Text format
+  const imageUrn = await uploadImageToLinkedIn(finalBuffer);
+  if (!imageUrn) {
+    throw new Error('LinkedIn did not return an image ID. No post was created.');
+  }
+
+  validatePostText(text);
   const formattedText = escapeLinkedInCommentary(text);
-  const authorUrn = `urn:li:person:${memberId}`;
+  const authorUrn = 'urn:li:person:' + memberId;
   const postPayload = {
     author: authorUrn,
     commentary: formattedText,
@@ -167,92 +173,55 @@ export async function publishLinkedInPost({ text, imageBuffer, imageUrl, firstCo
       thirdPartyDistributionChannels: []
     },
     lifecycleState: 'PUBLISHED',
-    isReshareDisabledByAuthor: false
-  };
-
-  if (imageUrn) {
-    postPayload.content = {
+    isReshareDisabledByAuthor: false,
+    content: {
       media: {
-        title: 'Engineering Technical Visual Card',
+        title: 'Engineering Visual',
         id: imageUrn
       }
-    };
-  }
+    }
+  };
 
   let postUrn = null;
-
   try {
     const postRes = await axios.post('https://api.linkedin.com/rest/posts', postPayload, {
       headers: {
-        Authorization: `Bearer ${accessToken}`,
+        Authorization: 'Bearer ' + accessToken,
         'LinkedIn-Version': LINKEDIN_API_VERSION,
         'Content-Type': 'application/json',
         'X-Restli-Protocol-Version': '2.0.0'
       }
     });
 
-    postUrn = postRes.headers['x-restli-id'] || postRes.headers['x-linkedin-id'];
-    if (!postUrn && postRes.data && postRes.data.id) {
-      postUrn = postRes.data.id;
-    }
+    postUrn = postRes.headers['x-restli-id'] || postRes.headers['x-linkedin-id'] || postRes.data?.id || null;
   } catch (apiErr) {
-    console.error('LinkedIn /rest/posts error:', apiErr.response?.data || apiErr.message);
-    
-    // Fallback to legacy /v2/ugcPosts if rest/posts gave versioning issue
-    try {
-      const ugcPayload = {
-        author: authorUrn,
-        lifecycleState: 'PUBLISHED',
-        specificContent: {
-          'com.linkedin.ugc.ShareContent': {
-            shareCommentary: { text: formattedText },
-            shareMediaCategory: imageUrn ? 'IMAGE' : 'NONE',
-            media: imageUrn ? [
-              {
-                status: 'READY',
-                description: { text: 'Technical Visual Card' },
-                media: imageUrn,
-                title: { text: 'Engineering Architecture Card' }
-              }
-            ] : []
-          }
-        },
-        visibility: {
-          'com.linkedin.ugc.MemberNetworkVisibility': 'PUBLIC'
-        }
-      };
-
-      const ugcRes = await axios.post('https://api.linkedin.com/v2/ugcPosts', ugcPayload, {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'X-Restli-Protocol-Version': '2.0.0',
-          'Content-Type': 'application/json'
-        }
-      });
-      postUrn = ugcRes.data.id;
-    } catch (fallbackErr) {
-      throw new Error(apiErr.response?.data?.message || apiErr.message || 'Failed to publish post to LinkedIn');
-    }
+    const message = apiErr.response?.data?.message || apiErr.message || 'LinkedIn post request failed';
+    const error = new Error('LinkedIn post request failed. Check the post status before retrying: ' + message);
+    error.publishOutcomeUncertain = !apiErr.response || apiErr.response.status >= 500;
+    throw error;
   }
 
-  const cleanPostUrn = postUrn || `urn:li:share:${Date.now()}`;
-  const postUrl = `https://www.linkedin.com/feed/update/${cleanPostUrn}/`;
+  if (!postUrn) {
+    const error = new Error('LinkedIn accepted the request without returning a post ID. Check LinkedIn before retrying.');
+    error.publishOutcomeUncertain = true;
+    throw error;
+  }
 
-  // Publish First Comment if requested
+  const postUrl = 'https://www.linkedin.com/feed/update/' + postUrn + '/';
+
   let firstCommentStatus = null;
-  if (firstCommentText && postUrn) {
+  if (firstCommentText) {
     try {
-      // Small cooldown to let the post register in LinkedIn indexing
-      await new Promise(r => setTimeout(r, 4000));
-      const commentRes = await axios.post(
-        `https://api.linkedin.com/rest/socialActions/${encodeURIComponent(cleanPostUrn)}/comments`,
+      await new Promise(resolve => setTimeout(resolve, 4000));
+      await axios.post(
+        'https://api.linkedin.com/rest/socialActions/' + encodeURIComponent(postUrn) + '/comments',
         {
           actor: authorUrn,
           message: { text: firstCommentText }
         },
         {
           headers: {
-            Authorization: `Bearer ${accessToken}`,
+            Authorization: 'Bearer ' + accessToken,
             'LinkedIn-Version': LINKEDIN_API_VERSION,
             'Content-Type': 'application/json',
             'X-Restli-Protocol-Version': '2.0.0'
@@ -268,7 +237,7 @@ export async function publishLinkedInPost({ text, imageBuffer, imageUrl, firstCo
 
   return {
     success: true,
-    postUrn: cleanPostUrn,
+    postUrn,
     postUrl,
     firstCommentStatus,
     publishedAt: new Date().toISOString()

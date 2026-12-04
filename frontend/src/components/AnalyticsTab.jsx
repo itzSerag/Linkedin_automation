@@ -1,21 +1,11 @@
 import React from 'react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, Badge } from './ui';
-import {
-  LineChart,
-  Line,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Legend
-} from 'recharts';
-import { TrendingUp, BarChart2, Eye, ThumbsUp, MessageSquare, Award } from 'lucide-react';
+import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { TrendingUp, BarChart2, Eye, ThumbsUp, Award } from 'lucide-react';
 
 export default function AnalyticsTab({ posts = [] }) {
-  // Compute chart data from posts
+  posts = posts.filter(post => post.publishedToLinkedIn);
+  // Compute chart data from published posts
   const chartData = [...posts]
     .reverse()
     .map((p, idx) => ({

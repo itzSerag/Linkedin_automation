@@ -38,43 +38,68 @@ function saveLocalFallback(buffer, fileName, reason = '') {
   };
 }
 
-export async function uploadImageToCloudinary(buffer, fileName = 'linkedin_post') {
+export async function uploadImageToCloudinary(buffer, fileName = 'linkedin_post', { requireRemote = false } = {}) {
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+    throw new Error('A non-empty image buffer is required for Cloudinary upload.');
+  }
+
   const client = getCloudinaryClient();
-  
   if (!client) {
+    if (requireRemote) {
+      throw new Error('Cloudinary is required to send a visual to LinkedIn approval.');
+    }
     return saveLocalFallback(buffer, fileName, 'Cloudinary keys not set');
   }
 
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     try {
       const uploadStream = client.uploader.upload_stream(
         {
+          timeout: 20000,
           folder: 'linkedin_posts',
-          public_id: `${fileName}_${Date.now()}`,
+          public_id: fileName + '_' + Date.now(),
           resource_type: 'image'
         },
         (error, result) => {
           if (error) {
+            if (requireRemote) {
+              reject(new Error('Cloudinary upload failed: ' + (error.message || 'unknown error')));
+              return;
+            }
             console.warn('[Cloudinary] Upload failed:', error.message || error, '-> using local image fallback');
             resolve(saveLocalFallback(buffer, fileName, error.message || 'Cloudinary error'));
-          } else {
-            resolve({
-              success: true,
-              url: result.url,
-              secure_url: result.secure_url,
-              public_id: result.public_id,
-              width: result.width,
-              height: result.height,
-              format: result.format,
-              isLocal: false
-            });
+            return;
           }
+
+          if (!result?.secure_url) {
+            if (requireRemote) {
+              reject(new Error('Cloudinary did not return a public HTTPS image URL.'));
+              return;
+            }
+            resolve(saveLocalFallback(buffer, fileName, 'Cloudinary returned no secure URL'));
+            return;
+          }
+
+          resolve({
+            success: true,
+            url: result.url,
+            secure_url: result.secure_url,
+            public_id: result.public_id,
+            width: result.width,
+            height: result.height,
+            format: result.format,
+            isLocal: false
+          });
         }
       );
       uploadStream.end(buffer);
-    } catch (err) {
-      console.warn('[Cloudinary] Exception:', err.message, '-> using local image fallback');
-      resolve(saveLocalFallback(buffer, fileName, err.message));
+    } catch (error) {
+      if (requireRemote) {
+        reject(new Error('Cloudinary upload failed: ' + (error.message || 'unknown error')));
+        return;
+      }
+      console.warn('[Cloudinary] Exception:', error.message || error, '-> using local image fallback');
+      resolve(saveLocalFallback(buffer, fileName, error.message || 'Cloudinary error'));
     }
   });
 }

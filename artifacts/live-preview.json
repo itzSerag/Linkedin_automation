@@ -1,0 +1,25 @@
+{
+  "success": true,
+  "draft": {
+    "success": true,
+    "isMock": true,
+    "topic": "Why retries need a limit: explain with simple words and one small developer joke",
+    "language": "EN",
+    "hook": "Most junior developers think Redis is just for caching.",
+    "postText": "Most junior developers think Redis is just for caching.\n\nHere is how experienced backend engineers actually leverage it:\n\n1. Distributed Locks (Redlock)\nPreventing two background workers from charging the same credit card or modifying inventory simultaneously.\n\n2. Sliding Window Rate Limiting\nProtecting critical endpoints using atomic ZADD and ZREMRANGEBYSCORE.\n\n3. Ephemeral Idempotency Keys\nStoring deduplication tokens with a 120-second TTL to safely ignore duplicate network retries.\n\n4. Pub/Sub & Lightweight Task Buffers\nHandling high-throughput messaging before needing the operational overhead of Kafka.\n\nCaching key-value pairs is merely 10% of Redis's power.\nThe real superpower is atomic, in-memory concurrency primitives.\n\nWriting clean, atomic primitives will always scale better than throwing hardware at concurrency bugs.\n\n#backend #systemdesign #softwareengineering",
+    "firstCommentText": "",
+    "charCount": 950,
+    "visualCard": {
+      "type": "code",
+      "title": "Redis Distributed Locking",
+      "language": "typescript",
+      "codeSnippet": "// Acquire atomic distributed lock with 5s TTL\nconst acquired = await redis.set(\n  `lock:${resourceId}`,\n  workerId,\n  'NX',\n  'PX',\n  5000\n);\n\nif (!acquired) {\n  throw new ConcurrencyConflictError();\n}\n\ntry {\n  await processPayment(resourceId);\n} finally {\n  await releaseLock(resourceId, workerId);\n}",
+      "takeaways": []
+    },
+    "warning": "Gemini API call failed: {\"error\":{\"code\":504,\"message\":\"Deadline expired before operation could complete.\",\"status\":\"DEADLINE_EXCEEDED\"}}. Returned template preview.",
+    "id": "post_1796418408336",
+    "ideaId": null,
+    "mediaUrl": "https://res.cloudinary.com/difafacvw/image/upload/v1796418407/linkedin_posts/preview_1796418407123_1796418407125.png",
+    "cardType": "code"
+  }
+}

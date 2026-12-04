@@ -3,23 +3,23 @@
     "name": "Serag",
     "headline": "Backend & Fullstack Engineer | Scalable Systems & Clean Architecture",
     "currentRole": "Backend / Fullstack Software Engineer",
-    "yearsOfExperience": "Junior to Mid-Senior",
+    "yearsOfExperience": "Junior",
     "primaryTechStack": "Backend (Node.js, Express, PostgreSQL, Redis, Docker, System Design) & Fullstack (React, REST APIs)",
     "targetAudience": "Tech Recruiters, Engineering Managers, and Fellow Software Engineers",
     "portfolioUrl": "https://github.com",
     "githubUrl": "https://github.com",
-    "resumeBio": "Passionate backend and fullstack engineer focused on building robust, scalable web services, API architecture, distributed systems concepts, database performance optimization, and clean maintainable code. Seeking high-impact software engineering roles."
+    "resumeBio": "Passionate backend and fullstack engineer focused on building robust, scalable web services, API architecture, concepts, database performance optimization, and clean maintainable code. Seeking high-impact software engineering roles."
   },
   "ai": {
     "provider": "gemini",
-    "geminiModel": "gemini-3.8-flash",
+    "geminiModel": "gemini-4-hydrogen",
     "openaiModel": "gpt-4o"
   },
   "automation": {
     "enabled": true,
     "cronSchedule": "45 8 * * *",
     "timezone": "Africa/Cairo",
-    "languageMode": "alternate",
+    "languageMode": "AR",
     "nextLanguage": "AR",
     "includeVisualCard": true,
     "autoPostFirstComment": false,
@@ -27,15 +27,16 @@
     "goldenHourAlert": true
   },
   "style": {
-    "targetCharMin": 1050,
-    "targetCharMax": 1650,
+    "targetCharMin": 700,
+    "targetCharMax": 1300,
     "maxHashtags": 3,
-    "tone": "Ultra-human, pragmatic, engineering-first, zero corporate buzzwords",
+    "tone": "Simple, friendly, practical, with a little developer humor",
     "endingStyle": "strong_conclusion",
     "includeGithubInComment": false,
     "preserveEnglishConcepts": true,
-    "customSystemPrompt": "",
-    "visualStyle": "auto",
-    "visualTheme": "indigo"
+    "customSystemPrompt": "make it simple",
+    "visualStyle": "editorial",
+    "visualTheme": "indigo",
+    "humorLevel": "light"
   }
 }

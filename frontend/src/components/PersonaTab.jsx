@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, Button, Input, Textarea, Select } from './ui';
-import { UserCheck, Check, Sparkles } from 'lucide-react';
+import { Card, Button, Input, Textarea, Select } from './ui';
+import { UserCheck, Check } from 'lucide-react';
 
 export default function PersonaTab({ config = {}, onSave, isSaving }) {
   const [profile, setProfile] = useState({

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, Button, Input, Select, Badge } from './ui';
-import { Lightbulb, Sparkles, Plus, Trash2, ArrowRight } from 'lucide-react';
+import { Card, Button, Input, Select, Badge } from './ui';
+import { Lightbulb, Sparkles, Plus, Trash2 } from 'lucide-react';
 
 export default function IdeaBankTab({ ideas = [], onAddIdea, onDeleteIdea, onAiBrainstorm, onDraftIdea, isGeneratingAi }) {
   const [showAddForm, setShowAddForm] = useState(false);
@@ -23,8 +23,6 @@ export default function IdeaBankTab({ ideas = [], onAddIdea, onDeleteIdea, onAiB
     }
   };
 
-  const pendingIdeas = ideas.filter(i => i.status === 'pending');
-  const usedIdeas = ideas.filter(i => i.status === 'used');
 
   return (
     <div className="space-y-6">
@@ -35,7 +33,7 @@ export default function IdeaBankTab({ ideas = [], onAddIdea, onDeleteIdea, onAiB
             Engineering Idea Bank
           </h2>
           <p className="text-xs text-slate-400">
-            Log your daily thoughts, or let AI generate senior-level architecture topics.
+            Log your daily thoughts, or let AI suggest clear, practical topics.
           </p>
         </div>
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import {
   Sparkles,
   LayoutDashboard,
@@ -10,7 +10,7 @@ import {
   Send
 } from 'lucide-react';
 import OverviewTab from './components/OverviewTab';
-import AnalyticsTab from './components/AnalyticsTab';
+const AnalyticsTab = lazy(() => import('./components/AnalyticsTab'));
 import PersonaTab from './components/PersonaTab';
 import IdeaBankTab from './components/IdeaBankTab';
 import PostsTab from './components/PostsTab';
@@ -18,7 +18,13 @@ import SettingsTab from './components/SettingsTab';
 import PostPreviewModal from './components/PostPreviewModal';
 
 async function requestJson(url, options) {
-  const response = await fetch(url, options);
+  let response;
+  try {
+    response = await fetch(url, { ...options, signal: options?.signal || AbortSignal.timeout(150000) });
+  } catch (error) {
+    if (error.name === 'TimeoutError' || error.name === 'AbortError') throw new Error('The request took too long. Please try again. No post was published.');
+    throw error;
+  }
   let data = null;
   try {
     data = await response.json();
@@ -200,6 +206,7 @@ export default function App() {
 
   // Post Preview & Publish
   const openPreview = async (topic = null, lang = null) => {
+    if (isDraftLoading) return;
     setIsModalOpen(true);
     setIsDraftLoading(true);
     setCurrentDraft(null);
@@ -229,7 +236,7 @@ export default function App() {
   const handlePublishFromModal = async () => {
     if (!currentDraft || isPublishing) return;
     setIsPublishing(true);
-    addToast('🚀 Publishing previewed post to LinkedIn...', 'info');
+    addToast('Sending the post and visual to Telegram for approval...', 'info');
     try {
       const data = await requestJson('/api/publish-draft', {
         method: 'POST',
@@ -237,8 +244,8 @@ export default function App() {
         body: JSON.stringify({ draft: currentDraft })
       });
       setIsModalOpen(false);
-      if (data.publishResult?.success) {
-        addToast('🎉 Published to LinkedIn successfully!', 'success');
+      if (data.approvalRequired || data.queued) {
+        addToast('✅ Queued in GitHub Actions. Watch Telegram for the approval preview.', 'success');
       } else if (data.isDuplicate) {
         addToast(`⚠️ ${data.message}`, 'warning');
       } else {
@@ -420,7 +427,7 @@ export default function App() {
         )}
 
         {activeTab === 'analytics' && (
-          <AnalyticsTab posts={posts} />
+          <Suspense fallback={<p>Loading charts…</p>}><AnalyticsTab posts={posts} /></Suspense>
         )}
 
         {activeTab === 'persona' && (
@@ -464,6 +471,7 @@ export default function App() {
 
       {/* Post Preview & Publish Modal */}
       <PostPreviewModal
+        approvalSetup={status.approval}
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         draft={currentDraft}

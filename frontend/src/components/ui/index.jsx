@@ -71,6 +71,7 @@ export function Button({ className, variant = 'default', size = 'default', ...pr
 
 export function Badge({ className, variant = 'default', ...props }) {
   const variants = {
+    destructive: 'bg-red-500/10 text-red-400 border-red-500/20',
     default: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
     success: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
     warning: 'bg-amber-500/10 text-amber-400 border-amber-500/20',

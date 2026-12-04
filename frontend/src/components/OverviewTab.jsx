@@ -1,17 +1,6 @@
 import React from 'react';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, Button, Badge, LinkedInIcon } from './ui';
-import {
-  Cpu,
-  CloudLightning,
-  Send,
-  Clock,
-  Lightbulb,
-  TrendingUp,
-  Sparkles,
-  Eye,
-  ExternalLink,
-  Flame
-} from 'lucide-react';
+import { Card, CardTitle, Button, Badge, LinkedInIcon } from './ui';
+import { Cpu, CloudLightning, Send, Clock, Lightbulb, TrendingUp, Eye, ExternalLink, Flame } from 'lucide-react';
 
 export default function OverviewTab({
   status = {},
@@ -112,7 +101,7 @@ export default function OverviewTab({
       <div className="p-6 rounded-2xl bg-gradient-to-br from-[#f5dfd2] via-[#fffefa] to-[#edf1e8] border border-[#e4d2c4] flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-sm">
         <div className="space-y-2 max-w-2xl">
           <div className="flex items-center gap-2 flex-wrap">
-            <Badge variant={automationEnabled ? 'success' : 'warning'}>{automationEnabled ? 'Daily publishing enabled' : 'Automation paused'}</Badge>
+            <Badge variant={automationEnabled ? 'success' : 'warning'}>{automationEnabled ? 'Daily drafts enabled' : 'Automation paused'}</Badge>
             <Badge variant="purple">Next Post: {nextLang}</Badge>
             <Badge variant="secondary">Scheduled by GitHub Actions</Badge>
           </div>

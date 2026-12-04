@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, Button, Input, Textarea, Badge } from './ui';
+import { Card, Button, Input, Textarea, Badge } from './ui';
 import { History, FileSpreadsheet, ExternalLink, BarChart2, Upload } from 'lucide-react';
 
 export default function PostsTab({ posts = [], onSaveMetrics, onImportCsv }) {
@@ -53,7 +53,7 @@ export default function PostsTab({ posts = [], onSaveMetrics, onImportCsv }) {
             <div>
               <h3 className="text-sm font-bold text-slate-100">Import Historical LinkedIn Posts (CSV)</h3>
               <p className="text-xs text-slate-400">
-                Extracts your top 5 highest-engagement posts from LinkedIn Data Export and teaches the AI your winning voice.
+                Adds up to five posts as writing references, ranked by engagement when those counts are present.
               </p>
             </div>
           </div>
@@ -77,7 +77,7 @@ export default function PostsTab({ posts = [], onSaveMetrics, onImportCsv }) {
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setShowCsvBox(false)}>Cancel</Button>
               <Button type="submit" variant="default" disabled={isImporting} className="flex items-center gap-1.5">
-                <Upload className="w-3.5 h-3.5" /> {isImporting ? 'Importing…' : 'Parse & Train AI on Top Posts'}
+                <Upload className="w-3.5 h-3.5" /> {isImporting ? 'Importing…' : 'Import writing references'}
               </Button>
             </div>
           </form>
@@ -92,7 +92,7 @@ export default function PostsTab({ posts = [], onSaveMetrics, onImportCsv }) {
             Post History & Learning Loop
           </h2>
           <p className="text-xs text-slate-400">
-            Log impressions and reactions to train your AI writing style on what works.
+            Record impressions and reactions to compare your published posts.
           </p>
         </div>
       </div>
@@ -104,16 +104,33 @@ export default function PostsTab({ posts = [], onSaveMetrics, onImportCsv }) {
             const langBadge = post.language === 'AR' ? '🇸🇦 Arabic' : '🇬🇧 English';
             const m = post.metrics || { impressions: 0, reactions: 0 };
             const currentInputs = metricsValues[post.id] || {};
-
+            const statusLabel = post.publishedToLinkedIn
+              ? 'Published on LinkedIn'
+              : post.approvalStatus === 'pending_approval'
+                ? 'Awaiting Telegram approval'
+                : post.approvalStatus === 'publishing'
+                  ? 'Publishing approved post'
+                  : post.approvalStatus === 'needs_reconciliation'
+                    ? 'Check LinkedIn before retrying'
+                    : post.approvalStatus === 'rejected'
+                      ? 'Rejected in Telegram'
+                      : post.approvalStatus === 'failed' || post.approvalStatus === 'queue_failed'
+                        ? 'Publishing failed'
+                        : 'Local Draft';
+            const statusVariant = post.publishedToLinkedIn
+              ? 'success'
+              : post.approvalStatus === 'pending_approval' || post.approvalStatus === 'publishing'
+                ? 'warning'
+                : post.approvalStatus === 'failed' || post.approvalStatus === 'queue_failed' || post.approvalStatus === 'needs_reconciliation'
+                  ? 'destructive'
+                  : 'secondary';
             return (
               <Card key={post.id} className="p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
                   <div className="flex items-center gap-2">
                     <Badge variant={post.language === 'AR' ? 'warning' : 'default'}>{langBadge}</Badge>
                     <span className="text-xs text-slate-400">{new Date(post.createdAt).toLocaleDateString()}</span>
-                    <Badge variant={post.publishedToLinkedIn ? 'success' : 'secondary'}>
-                      {post.publishedToLinkedIn ? 'Published on LinkedIn' : 'Local Draft'}
-                    </Badge>
+                    <Badge variant={statusVariant}>{statusLabel}</Badge>
                   </div>
                   {post.postUrl && post.postUrl.startsWith('http') && (
                     <a

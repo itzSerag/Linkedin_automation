@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button, Input, Textarea, Badge } from './ui';
 import { X, Sparkles, Copy, Send, RefreshCw, Flame } from 'lucide-react';
 
 export default function PostPreviewModal({
   isOpen,
+  approvalSetup,
   onClose,
   draft,
   error,
@@ -14,6 +15,13 @@ export default function PostPreviewModal({
   onCopy,
   onUpdateDraftText
 }) {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!isLoading) return;
+    setElapsed(0);
+    const timer = setInterval(() => setElapsed(value => value + 1), 1000);
+    return () => clearInterval(timer);
+  }, [isLoading]);
   if (!isOpen) return null;
 
   const calculateDraftScore = (text = '', hook = '') => {
@@ -51,11 +59,17 @@ export default function PostPreviewModal({
         </div>
 
         <div className="p-4 sm:p-7 overflow-y-auto flex-1 text-sm">
+          {approvalSetup && !approvalSetup.ready && (
+            <div role="status" className="mb-4 p-4 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs">
+              <strong>Telegram approvals need setup.</strong> Draft previews still work. Configure the GitHub dispatch token and deploy the Cloudflare receiver before sending a post for approval.
+              <p className="mt-1">Missing: {approvalSetup.missing.join(', ')}</p>
+            </div>
+          )}
           {isLoading ? (
             <div className="min-h-80 flex flex-col items-center justify-center gap-3">
               <div className="w-9 h-9 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
-              <p className="text-slate-300 font-medium text-sm">Putting the draft together…</p>
-              <p className="text-slate-500 text-xs">Writing the post and drawing its visual card.</p>
+              <p className="text-slate-300 font-medium text-sm">{elapsed > 30 ? 'Still working — a busy model may need a fallback…' : 'Putting the draft together…'}</p>
+              <p className="text-slate-500 text-xs">{elapsed}s elapsed. Trying Hydrogen → 3.8 Flash → 3.5 Flash as needed.</p>
             </div>
           ) : error ? (
             <div role="alert" className="max-w-xl mx-auto my-16 p-5 rounded-2xl border border-rose-300 bg-rose-50 text-rose-800 text-sm">
@@ -104,6 +118,7 @@ export default function PostPreviewModal({
                     id="post-draft-text"
                     value={draft.postText || ''}
                     onChange={(e) => onUpdateDraftText?.(e.target.value)}
+                    maxLength={3000}
                     rows={17}
                     className="leading-relaxed text-sm resize-y"
                     placeholder="Review or tweak your post text here…"
@@ -138,7 +153,7 @@ export default function PostPreviewModal({
                     <p className="text-xs text-slate-500">No visual card was returned for this draft.</p>
                   </div>
                 )}
-                <p className="text-xs text-slate-500 leading-relaxed">The preview card is generated separately from the post copy. Use Settings to choose a visual style and accent.</p>
+                <p className="text-xs text-slate-500 leading-relaxed">The post and visual go to Telegram together. LinkedIn publishing starts only after you approve them there.</p>
               </section>
             </div>
           ) : (
@@ -155,16 +170,16 @@ export default function PostPreviewModal({
             <Button variant="outline" onClick={onCopy} disabled={!draft || isLoading || isPublishing} size="sm">
               <Copy className="w-3.5 h-3.5" /> Copy Text
             </Button>
-            <Button variant="default" onClick={onPublish} disabled={!draft || draft.isMock || Boolean(draft.warning) || isLoading || isPublishing} size="sm">
+            <Button variant="default" onClick={onPublish} disabled={!draft || draft.isMock || Boolean(draft.warning) || (approvalSetup && !approvalSetup.ready) || isLoading || isPublishing} size="sm">
               {isPublishing ? (
                 <>
                   <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <span>Publishing…</span>
+                  <span>Sending to Telegram…</span>
                 </>
               ) : (
                 <>
                   <Send className="w-3.5 h-3.5" />
-                  <span>{draft?.isMock || draft?.warning ? 'Preview Only' : 'Publish Now'}</span>
+                  <span>{draft?.isMock || draft?.warning ? 'Preview Only' : 'Request Telegram approval'}</span>
                 </>
               )}
             </Button>

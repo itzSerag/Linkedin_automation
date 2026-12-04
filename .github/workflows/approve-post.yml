@@ -1,0 +1,86 @@
+name: Publish Telegram-Approved LinkedIn Post
+
+on:
+  workflow_dispatch:
+    inputs:
+      post_id:
+        description: Saved post ID
+        required: true
+        type: string
+      decision:
+        description: Telegram approval decision
+        required: true
+        type: choice
+        options:
+          - approve
+          - reject
+      issued_at:
+        description: Signed Telegram approval timestamp
+        required: true
+        type: string
+      nonce:
+        description: Signed Telegram approval nonce
+        required: true
+        type: string
+      signature:
+        description: Signed Telegram approval proof
+        required: true
+        type: string
+
+concurrency:
+  group: linkedin-publisher
+  cancel-in-progress: false
+
+jobs:
+  approval:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Record Telegram Decision
+        env:
+          POST_ID: ${{ inputs.post_id }}
+          DECISION: ${{ inputs.decision }}
+          APPROVAL_ISSUED_AT: ${{ inputs.issued_at }}
+          APPROVAL_NONCE: ${{ inputs.nonce }}
+          APPROVAL_SIGNATURE: ${{ inputs.signature }}
+          APPROVAL_SIGNING_SECRET: ${{ secrets.APPROVAL_SIGNING_SECRET }}
+        run: node src/scripts/mark-approval.js "$POST_ID" "$DECISION"
+
+      - name: Commit Decision Before Publishing
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/posts.json
+          git diff --staged --quiet || (git commit -m "chore(automation): record Telegram post approval [skip ci]" && git push)
+
+      - name: Publish Approved Post With Its Visual
+        if: inputs.decision == 'approve'
+        env:
+          LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
+          LINKEDIN_MEMBER_ID: ${{ secrets.LINKEDIN_MEMBER_ID }}
+          LINKEDIN_TOKEN_EXPIRY: ${{ secrets.LINKEDIN_TOKEN_EXPIRY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          POST_ID: ${{ inputs.post_id }}
+        run: node src/scripts/publish-approved-post.js
+
+      - name: Commit Final Publishing State
+        if: always()
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/posts.json data/ideas.json
+          git diff --staged --quiet || (git commit -m "chore(automation): save approved post result [skip ci]" && git push)

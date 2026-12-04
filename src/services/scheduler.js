@@ -2,8 +2,6 @@ import { loadConfig, saveConfig, loadIdeas, saveIdeas, loadPosts, savePosts } fr
 import { generatePostWithGemini } from './gemini.js';
 import { generateVisualCard } from './visualCard.js';
 import { uploadImageToCloudinary } from './cloudinary.js';
-import { publishLinkedInPost, getLinkedInStatus } from './linkedin.js';
-import { notifyPostPublished, sendTelegramMessage } from './telegram.js';
 
 let isPipelineRunning = false;
 
@@ -34,41 +32,38 @@ export async function executePostPipeline({
     };
   }
 
-  if (!isManual && !getLinkedInStatus().isConnected) {
+  // Keep one approval outstanding at a time and allow at most one LinkedIn post per configured local date.
+  const pastPosts = loadPosts();
+  const hasOutstandingApproval = pastPosts.some(post =>
+    ['pending_approval', 'publishing', 'needs_reconciliation'].includes(post.approvalStatus)
+  );
+  const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: automation.timezone || 'Africa/Cairo' }).format(new Date());
+  const publishedToday = pastPosts.some(post => {
+    if (!post.publishedToLinkedIn) return false;
+    const publishedAt = post.publishedAt || post.createdAt;
+    if (!publishedAt) return false;
+    const publishDate = new Intl.DateTimeFormat('en-CA', { timeZone: automation.timezone || 'Africa/Cairo' }).format(new Date(publishedAt));
+    return publishDate === todayStr;
+  });
+
+  if (hasOutstandingApproval || publishedToday) {
     return {
       success: true,
       skipped: true,
-      message: 'Scheduled publishing is paused because LinkedIn is not connected.'
+      message: hasOutstandingApproval
+        ? 'A post is still awaiting approval or needs reconciliation.'
+        : 'A LinkedIn post has already been published today.'
     };
   }
-
-  // Check if already published today (idempotency guard against duplicate daily jobs)
-  if (!forcePublish) {
-    const pastPosts = loadPosts();
-    const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: automation.timezone || 'Africa/Cairo' }).format(new Date());
-    const alreadyPublishedToday = pastPosts.some(p => {
-      if (!p.publishedToLinkedIn || !p.createdAt) return false;
-      const postDate = new Intl.DateTimeFormat('en-CA', { timeZone: automation.timezone || 'Africa/Cairo' }).format(new Date(p.createdAt));
-      return postDate === todayStr;
-    });
-
-    if (alreadyPublishedToday) {
-      console.log(`[Pipeline] A post has already been published today (${todayStr}). Skipping execution to prevent duplicate posts.`);
-      return {
-        success: true,
-        skipped: true,
-        message: `A post was already published today (${todayStr}). Skipping duplicate run.`
-      };
-    }
-  }
-
   isPipelineRunning = true;
   try {
     const ideas = loadIdeas();
 
     // 1. Determine Language
     let targetLang = 'EN';
-    if (automation.languageMode === 'EN') {
+    if (['EN', 'AR'].includes(languageOverride)) {
+      targetLang = languageOverride;
+    } else if (automation.languageMode === 'EN') {
       targetLang = 'EN';
     } else if (automation.languageMode === 'AR') {
       targetLang = 'AR';
@@ -78,12 +73,18 @@ export async function executePostPipeline({
     }
 
     // 2. Pick Topic
+    const reservedIdeaIds = new Set(
+      loadPosts()
+        .filter(post => ['pending_approval', 'publishing', 'needs_reconciliation'].includes(post.approvalStatus))
+        .map(post => post.ideaId)
+        .filter(Boolean)
+    );
     let selectedIdea = null;
     let topic = topicOverride;
 
     if (!topic) {
-      selectedIdea = ideas.find(i => i.status === 'pending' && i.language === targetLang) ||
-                     (automation.languageMode === 'alternate' ? ideas.find(i => i.status === 'pending') : null);
+      selectedIdea = ideas.find(i => i.status === 'pending' && !reservedIdeaIds.has(i.id) && i.language === targetLang) ||
+                     (automation.languageMode === 'alternate' ? ideas.find(i => i.status === 'pending' && !reservedIdeaIds.has(i.id)) : null);
 
       if (selectedIdea) {
         topic = selectedIdea.topic;
@@ -95,11 +96,6 @@ export async function executePostPipeline({
           ? 'أهمية معالجة Concurrency و Race Conditions في قواعد البيانات وأنظمة الـ Backend'
           : 'Designing High-Throughput REST APIs: Lessons from Database Connection Pooling and Caching';
       }
-    }
-
-    // Notify Telegram that publishing is starting
-    if (automation.notifyTelegram) {
-      await sendTelegramMessage(`⚙️ <b>LinkedIn Automation Active</b>\nGenerating daily technical post on:\n<i>"${topic}"</i> (${targetLang === 'AR' ? '🇸🇦 Arabic' : '🇬🇧 English'})`);
     }
 
     // 3. Generate Post Content with Gemini
@@ -142,185 +138,52 @@ export async function executePostPipeline({
 
     // 5. Upload to Cloudinary
     console.log('[Pipeline] Uploading card to Cloudinary...');
-    const uploadResult = await uploadImageToCloudinary(cardBuffer, `post_${Date.now()}`);
+    const uploadResult = await uploadImageToCloudinary(cardBuffer, 'post_' + Date.now(), { requireRemote: true });
     const mediaUrl = uploadResult.secure_url || uploadResult.url;
 
-    // 6. Publish to LinkedIn
-    const linkedinStatus = getLinkedInStatus();
-    let publishResult = null;
-
-    if (linkedinStatus.isConnected && (forcePublish || automation.enabled || isManual)) {
-      console.log('[Pipeline] Publishing to LinkedIn...');
-      publishResult = await publishLinkedInPost({
-        text: draft.postText,
-        imageBuffer: cardBuffer,
-        firstCommentText: automation.autoPostFirstComment ? draft.firstCommentText : null
-      });
-    } else {
-      publishResult = {
-        success: false,
-        isMock: true,
-        postUrl: 'https://www.linkedin.com (Saved as Draft - Connect LinkedIn in Dashboard to publish live)',
-        message: 'LinkedIn account not connected yet'
-      };
-    }
-
-    // 7. Save Post Record
+    // Saving a draft never publishes it. The GitHub workflow sends it to Telegram after committing this record.
     const newPostRecord = {
-      id: `post_${Date.now()}`,
+      id: 'post_' + Date.now(),
       topic,
       language: targetLang,
       hook: draft.hook,
       postText: draft.postText,
-      firstCommentText: draft.firstCommentText,
+      firstCommentText: automation.autoPostFirstComment ? (draft.firstCommentText || '') : '',
       mediaUrl,
-      isLocalMedia: uploadResult.isLocal || false,
+      isLocalMedia: false,
       cardType: cardData.type || 'takeaways',
-      publishedToLinkedIn: publishResult.success || false,
-      postUrn: publishResult.postUrn || null,
-      postUrl: publishResult.postUrl || null,
-      firstCommentStatus: publishResult.firstCommentStatus || null,
+      approvalStatus: 'pending_approval',
+      approvedAt: null,
+      publishedToLinkedIn: false,
+      postUrn: null,
+      postUrl: null,
+      firstCommentStatus: null,
+      publishError: null,
+      ideaId: selectedIdea?.id || null,
+      source: isManual ? 'dashboard' : 'schedule',
       metrics: { impressions: 0, reactions: 0, comments: 0 },
       createdAt: new Date().toISOString()
     };
 
-    const pastPosts = loadPosts();
-    pastPosts.unshift(newPostRecord);
-    if (!savePosts(pastPosts)) {
-      throw new Error('LinkedIn publishing finished, but the post history could not be saved. Check data/posts.json before running the pipeline again.');
+    const currentPosts = loadPosts();
+    currentPosts.unshift(newPostRecord);
+    if (!savePosts(currentPosts)) {
+      throw new Error('The visual draft could not be saved to data/posts.json. It was not sent for approval.');
     }
-
-    // 8. Update Idea Status
-    if (selectedIdea) {
-      selectedIdea.status = 'used';
-      selectedIdea.usedAt = new Date().toISOString();
-      if (!saveIdeas(ideas)) {
-        console.error('[Pipeline] Published post was saved, but the idea status could not be updated.');
-      }
-    }
-
     // 9. Alternate next language in config
     if (automation.languageMode === 'alternate') {
       config.automation.nextLanguage = targetLang === 'AR' ? 'EN' : 'AR';
       if (!saveConfig(config)) {
-        console.error('[Pipeline] Published post was saved, but the next-language setting could not be updated.');
+        console.error('[Pipeline] Draft was saved, but the next-language setting could not be updated.');
       }
-    }
-
-    // 10. Send Telegram Alert with Live Link and Image
-    if (automation.notifyTelegram && publishResult.success) {
-      await notifyPostPublished({
-        post: newPostRecord,
-        postUrl: publishResult.postUrl,
-        imageUrl: mediaUrl,
-        firstCommentText: draft.firstCommentText
-      });
     }
 
     console.log('[Pipeline] Completed successfully!');
     return {
       success: true,
       post: newPostRecord,
-      publishResult
-    };
-  } finally {
-    isPipelineRunning = false;
-  }
-}
-
-/**
- * Directly publishes an existing reviewed preview draft without running duplicate generation.
- */
-export async function publishExistingDraft(draft) {
-  if (!draft || typeof draft.postText !== 'string' || !draft.postText.trim()) {
-    throw new Error('A non-empty post is required before publishing.');
-  }
-  if (draft.isMock) {
-    throw new Error(draft.warning || 'This is a fallback preview and cannot be published.');
-  }
-
-  if (isPipelineRunning) {
-    console.warn('[Pipeline] Attempted to publish draft while another run is active. Rejected duplicate process.');
-    return {
-      success: false,
-      isDuplicate: true,
-      message: 'A post pipeline is currently executing. Please wait.'
-    };
-  }
-
-  isPipelineRunning = true;
-  try {
-    const config = loadConfig();
-    const automation = config.automation || {};
-    const linkedinStatus = getLinkedInStatus();
-
-    console.log(`[Pipeline] Publishing existing preview draft: "${draft.topic}"...`);
-
-    let publishResult = null;
-    if (linkedinStatus.isConnected) {
-      publishResult = await publishLinkedInPost({
-        text: draft.postText,
-        imageUrl: draft.mediaUrl,
-        firstCommentText: automation.autoPostFirstComment ? draft.firstCommentText : null
-      });
-    } else {
-      publishResult = {
-        success: false,
-        isMock: true,
-        postUrl: 'https://www.linkedin.com (Saved as Draft - Connect LinkedIn in Dashboard to publish live)',
-        message: 'LinkedIn account not connected yet'
-      };
-    }
-
-    const newPostRecord = {
-      id: `post_${Date.now()}`,
-      topic: draft.topic,
-      language: draft.language || 'EN',
-      hook: draft.hook || draft.postText.slice(0, 80),
-      postText: draft.postText,
-      firstCommentText: draft.firstCommentText || '',
-      mediaUrl: draft.mediaUrl || null,
-      isLocalMedia: false,
-      cardType: draft.cardType || 'benchmark',
-      publishedToLinkedIn: publishResult.success || false,
-      postUrn: publishResult.postUrn || null,
-      postUrl: publishResult.postUrl || null,
-      firstCommentStatus: publishResult.firstCommentStatus || null,
-      metrics: { impressions: 0, reactions: 0, comments: 0 },
-      createdAt: new Date().toISOString()
-    };
-
-    const pastPosts = loadPosts();
-    pastPosts.unshift(newPostRecord);
-    if (!savePosts(pastPosts)) {
-      throw new Error('LinkedIn publishing finished, but the post history could not be saved. Check data/posts.json before running the pipeline again.');
-    }
-
-    // Mark matching idea as used
-    const ideas = loadIdeas();
-    const matchingIdea = ideas.find(i => i.topic.trim().toLowerCase() === draft.topic.trim().toLowerCase() && i.status === 'pending');
-    if (matchingIdea) {
-      matchingIdea.status = 'used';
-      matchingIdea.usedAt = new Date().toISOString();
-      if (!saveIdeas(ideas)) {
-        console.error('[Pipeline] Published draft was saved, but the matching idea status could not be updated.');
-      }
-    }
-
-    // Send Telegram alert
-    if (automation.notifyTelegram && publishResult.success) {
-      await notifyPostPublished({
-        post: newPostRecord,
-        postUrl: publishResult.postUrl,
-        imageUrl: draft.mediaUrl,
-        firstCommentText: draft.firstCommentText
-      });
-    }
-
-    return {
-      success: true,
-      post: newPostRecord,
-      publishResult
+      approvalRequired: true,
+      message: 'The draft is saved and will publish only after Telegram approval.'
     };
   } finally {
     isPipelineRunning = false;

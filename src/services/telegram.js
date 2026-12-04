@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { validatePostText } from './postValidation.js';
 import { loadEnv } from '../config.js';
 
 function getTelegramConfig() {
@@ -9,20 +10,22 @@ function getTelegramConfig() {
   };
 }
 
-export async function sendTelegramMessage(text) {
+export async function sendTelegramMessage(text, { replyMarkup = null, parseMode = 'HTML' } = {}) {
   const { token, chatId } = getTelegramConfig();
   if (!token || !chatId) {
     return { success: false, message: 'Telegram Bot Token or Chat ID not configured.' };
   }
 
   try {
-    const url = `https://api.telegram.org/bot${token}/sendMessage`;
-    const res = await axios.post(url, {
+    const url = 'https://api.telegram.org/bot' + token + '/sendMessage';
+    const payload = {
       chat_id: chatId,
       text,
-      parse_mode: 'HTML',
+      parse_mode: parseMode,
       disable_web_page_preview: false
-    });
+    };
+    if (replyMarkup) payload.reply_markup = replyMarkup;
+    const res = await axios.post(url, payload, { timeout: 15000 });
     return { success: true, data: res.data };
   } catch (error) {
     console.error('Telegram sendMessage error:', error.response?.data || error.message);
@@ -30,25 +33,89 @@ export async function sendTelegramMessage(text) {
   }
 }
 
-export async function sendTelegramPhoto(photoUrlOrBuffer, caption) {
+export async function sendTelegramPhoto(photoUrl, caption) {
   const { token, chatId } = getTelegramConfig();
   if (!token || !chatId) {
-    return { success: false, message: 'Telegram not configured' };
+    return { success: false, message: 'Telegram Bot Token or Chat ID not configured.' };
+  }
+  if (typeof photoUrl !== 'string' || !photoUrl.startsWith('https://')) {
+    return { success: false, message: 'Telegram approval images must use a public HTTPS URL.' };
   }
 
   try {
-    const url = `https://api.telegram.org/bot${token}/sendPhoto`;
+    const url = 'https://api.telegram.org/bot' + token + '/sendPhoto';
     const res = await axios.post(url, {
       chat_id: chatId,
-      photo: photoUrlOrBuffer,
+      photo: photoUrl,
       caption,
       parse_mode: 'HTML'
-    });
+    }, { timeout: 15000 });
     return { success: true, data: res.data };
   } catch (error) {
-    // If sending photo via URL fails, fallback to simple message
-    return sendTelegramMessage(caption);
+    console.error('Telegram sendPhoto error:', error.response?.data || error.message);
+    return { success: false, error: error.response?.data?.description || error.message };
   }
+}
+
+function escapeTelegramHtml(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+export async function sendPostForApproval(post) {
+  validatePostText(post?.postText);
+  if (!post?.id || typeof post.postText !== 'string' || !post.postText.trim()) {
+    throw new Error('A saved post with an ID and text is required for Telegram approval.');
+  }
+  if (!post.mediaUrl || !post.mediaUrl.startsWith('https://')) {
+    throw new Error('A public HTTPS visual is required before Telegram approval can be requested.');
+  }
+
+  const caption = [
+    '<b>LinkedIn post is ready for review</b>',
+    '',
+    '<b>Topic:</b> ' + escapeTelegramHtml(post.topic || 'Engineering post'),
+    '<b>Language:</b> ' + escapeTelegramHtml(post.language || 'EN'),
+    '<b>Visual:</b> this image accompanies the post'
+  ].join('\n');
+  const photoResult = await sendTelegramPhoto(post.mediaUrl, caption);
+  if (!photoResult.success) {
+    throw new Error('Could not send the visual to Telegram: ' + (photoResult.error || photoResult.message));
+  }
+
+  const lines = [
+    'Review the full post',
+    '',
+    post.postText
+  ];
+  if (post.firstCommentText) {
+    const comment = await sendTelegramMessage('First comment:\n\n' + post.firstCommentText, { parseMode: null });
+    if (!comment.success) throw new Error('Could not send the first comment for review.');
+  }
+  const messageText = lines.join('\n');
+  if (messageText.length > 3900) {
+    throw new Error('The post and first comment exceed Telegram’s message limit. Shorten them before requesting approval.');
+  }
+
+  const callbackPrefix = 'post:' + post.id + ':';
+  const replyMarkup = {
+    inline_keyboard: [[
+      { text: '✅ Approve & publish', callback_data: callbackPrefix + 'approve' },
+      { text: '✋ Reject', callback_data: callbackPrefix + 'reject' }
+    ]]
+  };
+  const messageResult = await sendTelegramMessage(messageText, { replyMarkup, parseMode: null });
+  if (!messageResult.success) {
+    throw new Error('Could not send the post text to Telegram: ' + (messageResult.error || messageResult.message));
+  }
+
+  return {
+    success: true,
+    photoMessageId: photoResult.data?.result?.message_id || null,
+    postMessageId: messageResult.data?.result?.message_id || null
+  };
 }
 
 export async function notifyPostPublished({ post, postUrl, imageUrl, firstCommentText }) {

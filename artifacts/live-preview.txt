@@ -1,0 +1,17 @@
+Retrying a failed API request sounds innocent until your service accidentally floods a downstream server with thousands of retries.
+
+When an external API returns a 503 error or times out, the natural reaction in code is to try again. But if your system retries immediately without a limit, a brief hiccup turns into a retry storm. You end up knocking out the downstream server completely.
+
+To handle retries safely, two basic rules keep your backend stable:
+
+1. Fixed Max Attempts: Cap retries (usually 3 attempts). If it still fails, log it and stop.
+
+2. Exponential Backoff: Wait longer between each retry. For example, wait 100ms on the first attempt, 200ms on the second, and 400ms on the third.
+
+Exponential backoff gives the receiving service breathing room to recover instead of pounding it with requests while it is struggling.
+
+The trade-off: Retries improve resilience against minor network blips, but they increase response time when the upstream service is actually dead.
+
+Retries without bounds do not fix failure—they amplify it. Always cap your attempts. ⚡
+
+#nodejs #backend #systemdesign

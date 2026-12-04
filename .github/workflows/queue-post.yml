@@ -1,0 +1,93 @@
+name: Queue Dashboard Post for Telegram Approval
+
+on:
+  workflow_dispatch:
+    inputs:
+      post_id:
+        description: Unique post identifier
+        required: true
+        type: string
+      topic:
+        description: Post topic
+        required: true
+        type: string
+      language:
+        description: Post language
+        required: true
+        type: string
+      hook:
+        description: Post hook
+        required: false
+        type: string
+      post_text:
+        description: Full post text
+        required: true
+        type: string
+      first_comment_text:
+        description: First comment text
+        required: false
+        type: string
+      media_url:
+        description: Public Cloudinary image URL
+        required: true
+        type: string
+      card_type:
+        description: Visual type
+        required: false
+        type: string
+      idea_id:
+        description: Related idea ID
+        required: false
+        type: string
+
+concurrency:
+  group: linkedin-publisher
+  cancel-in-progress: false
+
+jobs:
+  queue-post:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Save Dashboard Draft
+        id: draft
+        env:
+          POST_ID: ${{ inputs.post_id }}
+          POST_TOPIC: ${{ inputs.topic }}
+          POST_LANGUAGE: ${{ inputs.language }}
+          POST_HOOK: ${{ inputs.hook }}
+          POST_TEXT: ${{ inputs.post_text }}
+          POST_FIRST_COMMENT: ${{ inputs.first_comment_text }}
+          POST_MEDIA_URL: ${{ inputs.media_url }}
+          POST_CARD_TYPE: ${{ inputs.card_type }}
+          POST_IDEA_ID: ${{ inputs.idea_id }}
+        run: node src/scripts/save-queued-post.js
+
+      - name: Commit Draft Before Telegram Notification
+        if: steps.draft.outputs.post_id != ''
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/posts.json
+          git diff --staged --quiet || (git commit -m "chore(automation): queue dashboard post for approval [skip ci]" && git push)
+
+      - name: Send Draft to Telegram for Approval
+        if: steps.draft.outputs.post_id != ''
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          POST_ID: ${{ steps.draft.outputs.post_id }}
+        run: node src/scripts/notify-pending-post.js "$POST_ID"
