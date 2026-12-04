@@ -20,7 +20,7 @@
     "cronSchedule": "45 8 * * *",
     "timezone": "Africa/Cairo",
     "languageMode": "AR",
-    "nextLanguage": "AR",
+    "nextLanguage": "EN",
     "includeVisualCard": true,
     "autoPostFirstComment": false,
     "notifyTelegram": true,
