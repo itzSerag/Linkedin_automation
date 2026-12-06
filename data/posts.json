@@ -1,5 +1,31 @@
 [
   {
+    "id": "post_1796572593504",
+    "topic": "أهمية معالجة Concurrency و Race Conditions في قواعد البيانات وأنظمة الـ Backend",
+    "language": "AR",
+    "hook": "لو عندك منتج في الـ Database فاضل منه قطعة واحدة بس، وطلبين شراء وصلوا في نفس الجزء من الثانية.. تفتكر إيه اللي هيحصل؟",
+    "postText": "لو عندك منتج في الـ Database فاضل منه قطعة واحدة بس، وطلبين شراء وصلوا في نفس الجزء من الثانية.. تفتكر إيه اللي هيحصل؟\n\nلو الكود مكتوب بالطريقة العادية، هيحصل الآتي:\n1. الـ Request الأول بيعمل SELECT للـ Quantity ويلاقيه 1.\n2. الـ Request التاني في نفس اللحظة بيعمل SELECT ويلاقيه 1 برضه.\n3. الكود في الـ Backend بيطرح 1 من 1 في المرتين، ويكتب في الداتابيز 0.\n\nكده الطلبين اتنفذوا وباعنا قطعتين، رغم إن المخزون كان قطعة واحدة بس!\n\nدي المشكلة المعروفة بـ Race Condition. وهي حالة بتحصل لما أكتر من Request يحاولوا يقرأوا ويعدلوا نفس البيانات في نفس الوقت.\n\nحل المشكلة دي له أكتر من أسلوب، وأسهلهم لـ Junior Backend Engineer هو الـ Atomic Update:\n\nبدل ما تقرأ الداتا الأول في الـ Node.js وتطرح في الكود، خلّي الـ Database تعمل كل حاجة في خطوة واحدة:\n\nUPDATE products SET quantity = quantity - 1 WHERE id = 10 AND quantity > 0;\n\nهنا الـ Database بتتأكد إن الـ quantity أكبر من 0 وهي بتنفذ الـ Update. لو الـ Request التاني وصل متأخر ملي ثانية، الـ Query مش هينفذ حاجة وهيرجع إن مفيش Rows اتعدلت.\n\nلو العملية أعقد وفيها جدولين، بنستخدم Pessimistic Locking بـ SELECT FOR UPDATE جوه Transaction. بس دي بتعمل Lock على الـ Row فبتبطأ الـ Latency شوية.\n\nالخلاصة: ماتعتمدش إن الداتا اللي قرأتها في الـ Backend تفضل ثابتة لحد ما تعمل Update، ودايماً خلّي الـ Database تضمن الـ Condition بنفسها.\n\n#backend #postgresql #database",
+    "firstCommentText": "",
+    "mediaUrl": "https://res.cloudinary.com/difafacvw/image/upload/v1796572593/linkedin_posts/post_1796572592736_1796572592737.png",
+    "isLocalMedia": false,
+    "cardType": "code",
+    "approvalStatus": "pending_approval",
+    "approvedAt": null,
+    "publishedToLinkedIn": false,
+    "postUrn": null,
+    "postUrl": null,
+    "firstCommentStatus": null,
+    "publishError": null,
+    "ideaId": null,
+    "source": "schedule",
+    "metrics": {
+      "impressions": 0,
+      "reactions": 0,
+      "comments": 0
+    },
+    "createdAt": "2026-12-06T15:56:33.504Z"
+  },
+  {
     "id": "post_1796423896072",
     "topic": "أهمية معالجة Concurrency و Race Conditions في الـ Database",
     "language": "AR",
