@@ -1,5 +1,31 @@
 [
   {
+    "id": "post_1796852208119",
+    "topic": "أهمية معالجة Concurrency و Race Conditions في قواعد البيانات وأنظمة الـ Backend",
+    "language": "AR",
+    "hook": "تخيل إن عندك Coupon مسموح يتستخدم مرة واحدة بس، واتنين Users عملوا Apply في نفس اللحظة.",
+    "postText": "تخيل إن عندك Coupon مسموح يتستخدم مرة واحدة بس، واتنين Users عملوا Apply في نفس اللحظة.\n\nلو الـ Backend بيقرأ الحالة الأول بـ SELECT ويتأكد إنه متاح، وبعدها يبعت UPDATE، فالاتنين ممكن يشوفوا إنه لسه متاح ويعدوا عادي 😅\n\nالمشكلة دي اسمها Race Condition، وبتحصل بسبب الـ Concurrency، يعني لما أكتر من Request يتنفذوا في نفس الوقت على نفس الـ Data.\n\nفي مثال بسيط زي ده، بدل ما تقرأ في Node.js وبعدين تعدل، خلي القرار جوه خطوة واحدة في الـ Database (Atomic Update):\nتعمل UPDATE بشرط إن الـ Coupon يكون لسه متاح في نفس الـ Query. لو عدد الصفوف اللي اتعدلت طلع 0، يبقى في Request تاني سبقك.\n\nولو عندك خطوات كتير ومحتاج Transaction، تقدر تستخدم Row Lock زي SELECT FOR UPDATE عشان الـ Database تمنع أي تعديل على نفس الصف لحد ما تخلص.\n\nبس خلي بالك من الـ Trade-off: الـ Locks بتضمن سلامة الـ Data، لكنها بتخلي الـ Requests تستنى بعض، وده ممكن يزود الـ Latency لو الضغط عالي على نفس الصف.\n\nالقاعدة البسيطة: أي تعديل بيعتمد على قيمة قديمة في الـ Database، متسبوش لخطوتين \"اقرأ في الكود وبعدين عدل\".\n\n#backend #databases #systemdesign",
+    "firstCommentText": "",
+    "mediaUrl": "https://res.cloudinary.com/difafacvw/image/upload/v1796852207/linkedin_posts/post_1796852207357_1796852207358.png",
+    "isLocalMedia": false,
+    "cardType": "code",
+    "approvalStatus": "pending_approval",
+    "approvedAt": null,
+    "publishedToLinkedIn": false,
+    "postUrn": null,
+    "postUrl": null,
+    "firstCommentStatus": null,
+    "publishError": null,
+    "ideaId": null,
+    "source": "schedule",
+    "metrics": {
+      "impressions": 0,
+      "reactions": 0,
+      "comments": 0
+    },
+    "createdAt": "2026-12-09T21:36:48.119Z"
+  },
+  {
     "id": "post_1796572593504",
     "topic": "أهمية معالجة Concurrency و Race Conditions في قواعد البيانات وأنظمة الـ Backend",
     "language": "AR",
