@@ -1,5 +1,31 @@
 [
   {
+    "id": "post_1797033191097",
+    "topic": "أهمية معالجة Concurrency و Race Conditions في قواعد البيانات وأنظمة الـ Backend",
+    "language": "AR",
+    "hook": "في الـ Localhost إنت بتبعت Request واحد ورا التاني بنفسك، فالكود بيبان سليم 100%. بس أول ما كذا User يبعتوا في نفس اللحظة، بتظهر مشكلة اسمها Race Condition.",
+    "postText": "في الـ Localhost إنت بتبعت Request واحد ورا التاني بنفسك، فالكود بيبان سليم 100%. بس أول ما كذا User يبعتوا في نفس اللحظة، بتظهر مشكلة اسمها Race Condition.\n\nالـ Race Condition ببساطة معناها إن النتيجة بتتغير حسب مين في الـ Requests سبق التاني، وده بيحصل مع الـ Concurrency (تشغيل كذا طلب في نفس الوقت).\n\nمثال بسيط: تخيل بنعمل كود يزود عدد اللايكات على بوست في PostgreSQL.\nالطريقة الشائعة اللي بنبدأ بيها بتبقى 3 خطوات:\n1. تقرأ العدد الحالي (مثلاً 10)\n2. تزود 1 في Node.js\n3. تعمل UPDATE وتخليه 11\n\nلو اتنين Users عملوا لايك في نفس الثانية، الاتنين هيقرأوا 10 قبل ما التعديل يتسجل، والاتنين هيكتبوا 11. النتيجة؟ لايك طار، والعداد زاد 1 بدل 2 😅\n\nالحل هنا إنك تخلي العملية Atomic، يعني تخلص في خطوة واحدة جوه الداتابيز من غير ما تقرأ في الكود الأول:\nUPDATE posts SET likes = likes + 1 WHERE id = 1;\n\nطيب لو الموضوع أعقد من عداد، زي حجز كرسي أو خصم رصيد؟ وقتها بنستخدم Database Transaction مع Lock عشان الطلبات متدخلش في بعض.\n\nبس الـ Trade-off المهم: الـ Locks بتضمن لك الأمان، لكنها بتخلي الـ Requests تستنى دورها، ولو زادت عن اللزوم ممكن تبطئ السيرفر. فاستخدمها بس وقت الحاجة.\n\nالخلاصة: أي تعديل معتمد على قيمة بتقرأها الأول، يا تعمله Atomic جوه الداتابيز يا تحميه بـ Lock.\n\n#backend #postgresql #nodejs",
+    "firstCommentText": "",
+    "mediaUrl": "https://res.cloudinary.com/difafacvw/image/upload/v1797033190/linkedin_posts/post_1797033190581_1797033190581.png",
+    "isLocalMedia": false,
+    "cardType": "code",
+    "approvalStatus": "pending_approval",
+    "approvedAt": null,
+    "publishedToLinkedIn": false,
+    "postUrn": null,
+    "postUrl": null,
+    "firstCommentStatus": null,
+    "publishError": null,
+    "ideaId": null,
+    "source": "schedule",
+    "metrics": {
+      "impressions": 0,
+      "reactions": 0,
+      "comments": 0
+    },
+    "createdAt": "2026-12-11T23:53:11.097Z"
+  },
+  {
     "id": "post_1796852208119",
     "topic": "أهمية معالجة Concurrency و Race Conditions في قواعد البيانات وأنظمة الـ Backend",
     "language": "AR",
