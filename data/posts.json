@@ -39,7 +39,7 @@
     "ideaId": null,
     "mediaUrl": "https://res.cloudinary.com/difafacvw/image/upload/v1797097282/linkedin_posts/ready_1797097281221_1797097281225.png",
     "cardType": "takeaways",
-    "approvalStatus": "ready",
+    "approvalStatus": "pending_approval",
     "publishedToLinkedIn": false,
     "source": "ready_queue",
     "createdAt": "2026-12-12T17:41:23.104Z",
