@@ -1,3 +1,5 @@
+import { logEvent } from './logger.js';
+import { withStage } from './logger.js';
 import axios from 'axios';
 import { validatePostText } from './postValidation.js';
 import { loadEnv } from '../config.js';
@@ -28,7 +30,7 @@ export async function sendTelegramMessage(text, { replyMarkup = null, parseMode 
     const res = await axios.post(url, payload, { timeout: 15000 });
     return { success: true, data: res.data };
   } catch (error) {
-    console.error('Telegram sendMessage error:', error.response?.data || error.message);
+    logEvent('error', 'telegram.message_failed', { stage: 'telegram.send', status: error.response?.status, message: error.response?.data?.description || error.message });
     return { success: false, error: error.response?.data?.description || error.message };
   }
 }
@@ -52,7 +54,7 @@ export async function sendTelegramPhoto(photoUrl, caption) {
     }, { timeout: 15000 });
     return { success: true, data: res.data };
   } catch (error) {
-    console.error('Telegram sendPhoto error:', error.response?.data || error.message);
+    logEvent('error', 'telegram.photo_failed', { stage: 'telegram.send', status: error.response?.status, message: error.response?.data?.description || error.message });
     return { success: false, error: error.response?.data?.description || error.message };
   }
 }
@@ -64,7 +66,7 @@ function escapeTelegramHtml(value) {
     .replace(/>/g, '&gt;');
 }
 
-export async function sendPostForApproval(post) {
+async function sendPostForApprovalInternal(post) {
   validatePostText(post?.postText);
   if (!post?.id || typeof post.postText !== 'string' || !post.postText.trim()) {
     throw new Error('A saved post with an ID and text is required for Telegram approval.');
@@ -151,4 +153,8 @@ export async function testTelegramConnection() {
     return { success: false, message: 'Telegram Bot Token or Chat ID is missing in Settings' };
   }
   return await sendTelegramMessage('✅ <b>Antigravity LinkedIn Automation Bot Connected!</b>\nYou will receive alerts here whenever a new post is published.');
+}
+
+export async function sendPostForApproval(...args) {
+  return withStage('telegram.review', () => sendPostForApprovalInternal(...args));
 }

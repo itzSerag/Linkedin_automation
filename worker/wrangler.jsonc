@@ -2,5 +2,8 @@
   "name": "linkedin-telegram-approval",
   "main": "index.js",
   "compatibility_date": "2026-12-04",
-  "workers_dev": true
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  }
 }

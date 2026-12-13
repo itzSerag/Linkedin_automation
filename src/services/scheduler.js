@@ -1,7 +1,6 @@
-import { loadConfig, saveConfig, loadIdeas, saveIdeas, loadPosts, savePosts } from '../config.js';
-import { generatePostWithGemini } from './gemini.js';
-import { generateVisualCard } from './visualCard.js';
-import { uploadImageToCloudinary } from './cloudinary.js';
+import { prepareDraft, readyDrafts } from './draftPool.js';
+import { logEvent } from './logger.js';
+import { loadConfig, saveConfig, loadPosts, savePosts } from '../config.js';
 
 let isPipelineRunning = false;
 
@@ -21,7 +20,6 @@ export async function executePostPipeline({
   }
 
   const config = loadConfig();
-  const profile = config.profile || {};
   const automation = config.automation || {};
 
   if (!isManual && !forcePublish && !automation.enabled) {
@@ -57,8 +55,6 @@ export async function executePostPipeline({
   }
   isPipelineRunning = true;
   try {
-    const ideas = loadIdeas();
-
     // 1. Determine Language
     let targetLang = 'EN';
     if (['EN', 'AR'].includes(languageOverride)) {
@@ -72,104 +68,18 @@ export async function executePostPipeline({
       targetLang = languageOverride || automation.nextLanguage || 'EN';
     }
 
-    // 2. Pick Topic
-    const reservedIdeaIds = new Set(
-      loadPosts()
-        .filter(post => ['pending_approval', 'publishing', 'needs_reconciliation'].includes(post.approvalStatus))
-        .map(post => post.ideaId)
-        .filter(Boolean)
-    );
-    let selectedIdea = null;
-    let topic = topicOverride;
-
-    if (!topic) {
-      selectedIdea = ideas.find(i => i.status === 'pending' && !reservedIdeaIds.has(i.id) && i.language === targetLang) ||
-                     (automation.languageMode === 'alternate' ? ideas.find(i => i.status === 'pending' && !reservedIdeaIds.has(i.id)) : null);
-
-      if (selectedIdea) {
-        topic = selectedIdea.topic;
-        if (automation.languageMode === 'alternate') {
-          targetLang = selectedIdea.language || targetLang;
-        }
-      } else {
-        topic = targetLang === 'AR'
-          ? 'أهمية معالجة Concurrency و Race Conditions في قواعد البيانات وأنظمة الـ Backend'
-          : 'Designing High-Throughput REST APIs: Lessons from Database Connection Pooling and Caching';
-      }
-    }
-
-    // 3. Generate Post Content with Gemini
-    console.log(`[Pipeline] Generating post for topic: "${topic}" (${targetLang})`);
-    const draft = await generatePostWithGemini({
-      topic,
-      language: targetLang,
-      level: profile.yearsOfExperience || 'Mid'
-    });
-
-    if (!draft || typeof draft.postText !== 'string' || !draft.postText.trim()) {
-      throw new Error('The AI provider returned an empty post. Nothing was published.');
-    }
-
-    if (draft.isMock) {
-      throw new Error(draft.warning || 'The AI provider returned a fallback preview. Nothing was published.');
-    }
-
-    // 4. Generate Visual Card
-    console.log('[Pipeline] Generating technical visual card...');
-    const cardData = draft.visualCard || {};
-    const cardBuffer = await generateVisualCard({
-      style: config.style?.visualStyle && config.style.visualStyle !== 'auto'
-        ? config.style.visualStyle
-        : cardData.style || null,
-      type: cardData.type || 'takeaways',
-      theme: config.style?.visualTheme && config.style.visualTheme !== 'auto'
-        ? config.style.visualTheme
-        : cardData.theme || null,
-      title: cardData.title || topic,
-      subtitle: cardData.subtitle || '',
-      codeSnippet: cardData.codeSnippet || '',
-      language: cardData.language || 'typescript',
-      takeaways: cardData.takeaways || [],
-      comparison: cardData.comparison || null,
-      authorName: profile.name || 'Serag',
-      authorRole: profile.currentRole || 'Backend & Fullstack Software Engineer',
-      isArabic: targetLang === 'AR'
-    });
-
-    // 5. Upload to Cloudinary
-    console.log('[Pipeline] Uploading card to Cloudinary...');
-    const uploadResult = await uploadImageToCloudinary(cardBuffer, 'post_' + Date.now(), { requireRemote: true });
-    const mediaUrl = uploadResult.secure_url || uploadResult.url;
-
-    // Saving a draft never publishes it. The GitHub workflow sends it to Telegram after committing this record.
-    const newPostRecord = {
-      id: 'post_' + Date.now(),
-      topic,
-      language: targetLang,
-      hook: draft.hook,
-      postText: draft.postText,
-      firstCommentText: automation.autoPostFirstComment ? (draft.firstCommentText || '') : '',
-      mediaUrl,
-      isLocalMedia: false,
-      cardType: cardData.type || 'takeaways',
-      approvalStatus: 'pending_approval',
-      approvedAt: null,
-      publishedToLinkedIn: false,
-      postUrn: null,
-      postUrl: null,
-      firstCommentStatus: null,
-      publishError: null,
-      ideaId: selectedIdea?.id || null,
-      source: isManual ? 'dashboard' : 'schedule',
-      metrics: { impressions: 0, reactions: 0, comments: 0 },
-      createdAt: new Date().toISOString()
-    };
-
+    // Use the saved text and visual first; no model call is needed during an outage.
+    const available = readyDrafts(loadPosts());
+    const prepared = !topicOverride && (available.find(post => post.language === targetLang) ||
+      (automation.languageMode === 'alternate' ? available[0] : null)) ||
+      await prepareDraft({ topic: topicOverride, language: targetLang });
+    targetLang = prepared.language;
     const currentPosts = loadPosts();
-    currentPosts.unshift(newPostRecord);
-    if (!savePosts(currentPosts)) {
-      throw new Error('The visual draft could not be saved to data/posts.json. It was not sent for approval.');
-    }
+    const newPostRecord = currentPosts.find(post => post.id === prepared.id);
+    if (!newPostRecord) throw new Error('The ready draft was not saved.');
+    newPostRecord.approvalStatus = 'pending_approval';
+    newPostRecord.firstCommentText = automation.autoPostFirstComment ? newPostRecord.firstCommentText : '';
+    if (!savePosts(currentPosts)) throw new Error('Could not move the ready draft to approval.');
     // 9. Alternate next language in config
     if (automation.languageMode === 'alternate') {
       config.automation.nextLanguage = targetLang === 'AR' ? 'EN' : 'AR';
@@ -178,7 +88,7 @@ export async function executePostPipeline({
       }
     }
 
-    console.log('[Pipeline] Completed successfully!');
+    logEvent('info', 'draft.saved', { postId: newPostRecord.id, stage: 'draft.save' });
     return {
       success: true,
       post: newPostRecord,

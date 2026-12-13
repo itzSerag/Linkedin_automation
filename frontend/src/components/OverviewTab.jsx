@@ -51,12 +51,12 @@ export default function OverviewTab({
             <div>
               <p className="text-xs text-slate-400">Active AI Model</p>
               <p className="text-xs font-semibold text-slate-200">
-                {ai.provider === 'openai' ? `ChatGPT (${ai.openaiModel})` : `Gemini (${ai.geminiModel})`}
+                {ai.provider === 'openrouter' ? 'OpenRouter · free models' : ai.provider === 'openai' ? `ChatGPT (${ai.openaiModel})` : `Gemini (${ai.geminiModel})`}
               </p>
             </div>
           </div>
           <span
-            className={`w-2.5 h-2.5 rounded-full ${ai.isGeminiConfigured || ai.isOpenAIConfigured ? 'bg-emerald-500 shadow-sm shadow-emerald-500/50' : 'bg-amber-500'}`}
+            className={`w-2.5 h-2.5 rounded-full ${(ai.provider === 'openrouter' ? ai.isOpenRouterConfigured : ai.provider === 'openai' ? ai.isOpenAIConfigured : ai.isGeminiConfigured) ? 'bg-emerald-500 shadow-sm shadow-emerald-500/50' : 'bg-amber-500'}`}
           />
         </Card>
 

@@ -19,6 +19,7 @@ export default function SettingsTab({
   const [openaiModel, setOpenaiModel] = useState('gpt-4o');
 
   const [geminiKey, setGeminiKey] = useState('');
+  const [openrouterKey, setOpenrouterKey] = useState('');
   const [openaiKey, setOpenaiKey] = useState('');
   const [cloudName, setCloudName] = useState('');
   const [cloudKey, setCloudKey] = useState('');
@@ -58,6 +59,7 @@ export default function SettingsTab({
     }
     if (env) {
       setGeminiKey(env.GEMINI_API_KEY || '');
+      setOpenrouterKey(env.OPENROUTER_API_KEY || '');
       setOpenaiKey(env.OPENAI_API_KEY || '');
       setCloudName(env.CLOUDINARY_CLOUD_NAME || '');
       setCloudKey(env.CLOUDINARY_API_KEY || '');
@@ -88,6 +90,7 @@ export default function SettingsTab({
       envUpdates: {
         GEMINI_API_KEY: geminiKey,
         OPENAI_API_KEY: openaiKey,
+        OPENROUTER_API_KEY: openrouterKey,
         CLOUDINARY_CLOUD_NAME: cloudName,
         CLOUDINARY_API_KEY: cloudKey,
         CLOUDINARY_API_SECRET: cloudSecret,
@@ -137,6 +140,7 @@ export default function SettingsTab({
             <div className="space-y-1">
               <label className="text-xs font-semibold text-slate-300">Primary AI Provider</label>
               <Select value={aiProvider} onChange={(e) => setAiProvider(e.target.value)}>
+                <option value="openrouter">OpenRouter · free models only</option>
                 <option value="gemini">Google Gemini (Free tier available)</option>
                 <option value="openai">OpenAI ChatGPT</option>
               </Select>
@@ -215,6 +219,11 @@ export default function SettingsTab({
           </div>
         </Card>
 
+        <Card className="p-6 space-y-3">
+          <h3 className="font-semibold">Free fallback · OpenRouter</h3>
+          <p className="text-xs text-slate-400">Optional. Add an OpenRouter key to try free models when Gemini is unavailable. Uses free Gemma 4 models with reasoning disabled. No paid model fallback. Free models still have rate limits.</p>
+          <Input type="password" value={openrouterKey} onChange={e => setOpenrouterKey(e.target.value)} placeholder="OpenRouter API key" />
+        </Card>
         {/* LinkedIn OAuth */}
         <Card className="p-6 space-y-4">
           <div className="flex items-center justify-between">

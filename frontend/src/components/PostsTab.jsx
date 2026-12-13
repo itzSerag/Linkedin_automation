@@ -106,7 +106,9 @@ export default function PostsTab({ posts = [], onSaveMetrics, onImportCsv }) {
             const currentInputs = metricsValues[post.id] || {};
             const statusLabel = post.publishedToLinkedIn
               ? 'Published on LinkedIn'
-              : post.approvalStatus === 'pending_approval'
+              : post.approvalStatus === 'ready'
+                ? 'Ready draft'
+                : post.approvalStatus === 'pending_approval'
                 ? 'Awaiting Telegram approval'
                 : post.approvalStatus === 'publishing'
                   ? 'Publishing approved post'

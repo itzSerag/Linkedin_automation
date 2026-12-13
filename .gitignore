@@ -6,3 +6,6 @@ src/public/media/
 .wrangler/
 .dev.vars
 .dev.vars.*
+
+logs/
+data/draft-history.json

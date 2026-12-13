@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'crypto';
 import { loadConfig, loadPosts, savePosts } from '../config.js';
+import { logEvent } from '../services/logger.js';
 
 const [postId, decision] = process.argv.slice(2);
 const issuedAt = Number(process.env.APPROVAL_ISSUED_AT);
@@ -59,6 +60,7 @@ if (decision === 'approve') {
 post.publishError = null;
 
 if (!savePosts(posts)) throw new Error('Could not save the approval state.');
+logEvent('info', decision === 'approve' ? 'approval.approved' : 'approval.rejected', { postId, stage: 'approval.save' });
 console.log(decision === 'approve'
   ? 'Signed Telegram approval saved. The next workflow step may publish this post.'
   : 'Signed Telegram rejection saved. The post will not be published.');

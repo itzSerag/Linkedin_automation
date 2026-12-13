@@ -1,3 +1,4 @@
+import { logEvent } from './services/logger.js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -8,7 +9,7 @@ const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '..');
 
 // Load environment variables
-dotenv.config({ path: path.join(rootDir, '.env') });
+dotenv.config({ path: path.join(rootDir, '.env'), quiet: true });
 
 const CONFIG_PATH = path.join(rootDir, 'config.json');
 const IDEAS_PATH = path.join(rootDir, 'data', 'ideas.json');
@@ -40,7 +41,7 @@ function saveJsonFile(filePath, value, label) {
     writeFileAtomically(filePath, JSON.stringify(value, null, 2));
     return true;
   } catch (error) {
-    console.error(`Error saving ${label}:`, error);
+    logEvent('error', 'storage.write_failed', { stage: 'storage', message: error.message });
     return false;
   }
 }
@@ -60,7 +61,7 @@ export function loadConfig() {
     return parsed;
   } catch (error) {
     configLoadFailed = true;
-    console.error('Error loading config.json:', error);
+    logEvent('error', 'storage.read_failed', { stage: 'config', message: error.message });
     return {};
   }
 }
@@ -74,7 +75,7 @@ export function saveConfig(newConfig) {
 }
 
 export function loadEnv() {
-  dotenv.config({ path: ENV_PATH, override: true });
+  dotenv.config({ path: ENV_PATH, override: true, quiet: true });
   return {
     PORT: process.env.PORT || 3000,
     APP_URL: process.env.APP_URL || 'http://localhost:3000',
@@ -86,6 +87,7 @@ export function loadEnv() {
     LINKEDIN_TOKEN_EXPIRY: process.env.LINKEDIN_TOKEN_EXPIRY || '',
     GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
     OPENAI_API_KEY: process.env.OPENAI_API_KEY || '',
+    OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || '',
     CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME || '',
     CLOUDINARY_API_KEY: process.env.CLOUDINARY_API_KEY || '',
     CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET || '',
@@ -131,7 +133,7 @@ export function updateEnv(updates) {
     for (const [key, value] of Object.entries(updates)) {
       process.env[key] = String(value);
     }
-    dotenv.config({ path: ENV_PATH, override: true });
+    dotenv.config({ path: ENV_PATH, override: true, quiet: true });
     return true;
   } catch (error) {
     console.error('Error updating .env:', error);
@@ -151,7 +153,7 @@ export function loadIdeas() {
     return parsed;
   } catch (error) {
     ideasLoadFailed = true;
-    console.error('Error loading ideas.json:', error);
+    logEvent('error', 'storage.read_failed', { stage: 'ideas', message: error.message });
     return [];
   }
 }
@@ -175,7 +177,7 @@ export function loadPosts() {
     return parsed;
   } catch (error) {
     postsLoadFailed = true;
-    console.error('Error loading posts.json:', error);
+    logEvent('error', 'storage.read_failed', { stage: 'posts', message: error.message });
     return [];
   }
 }

@@ -179,7 +179,7 @@ export default function PostPreviewModal({
               ) : (
                 <>
                   <Send className="w-3.5 h-3.5" />
-                  <span>{draft?.isMock || draft?.warning ? 'Preview Only' : 'Request Telegram approval'}</span>
+                  <span>{approvalSetup && !approvalSetup.ready ? 'Approval setup required' : draft?.isMock || draft?.warning ? 'Preview Only' : 'Request Telegram approval'}</span>
                 </>
               )}
             </Button>

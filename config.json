@@ -11,7 +11,7 @@
     "resumeBio": "Passionate backend and fullstack engineer focused on building robust, scalable web services, API architecture, concepts, database performance optimization, and clean maintainable code. Seeking high-impact software engineering roles."
   },
   "ai": {
-    "provider": "gemini",
+    "provider": "openrouter",
     "geminiModel": "gemini-4-hydrogen",
     "openaiModel": "gpt-4o"
   },

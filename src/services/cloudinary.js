@@ -1,3 +1,4 @@
+import { withStage } from './logger.js';
 import { v2 as cloudinary } from 'cloudinary';
 import { loadEnv } from '../config.js';
 import fs from 'fs';
@@ -38,7 +39,7 @@ function saveLocalFallback(buffer, fileName, reason = '') {
   };
 }
 
-export async function uploadImageToCloudinary(buffer, fileName = 'linkedin_post', { requireRemote = false } = {}) {
+async function uploadImageToCloudinaryInternal(buffer, fileName = 'linkedin_post', { requireRemote = false } = {}) {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
     throw new Error('A non-empty image buffer is required for Cloudinary upload.');
   }
@@ -115,4 +116,8 @@ export async function testCloudinaryConnection() {
   } catch (error) {
     return { success: false, message: error.message || 'Failed to connect to Cloudinary (check Cloud Name)' };
   }
+}
+
+export async function uploadImageToCloudinary(...args) {
+  return withStage('media.upload', () => uploadImageToCloudinaryInternal(...args));
 }

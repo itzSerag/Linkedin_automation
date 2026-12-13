@@ -91,3 +91,12 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           POST_ID: ${{ steps.draft.outputs.post_id }}
         run: node src/scripts/notify-pending-post.js "$POST_ID"
+      - name: Save diagnostic log summary
+        if: always()
+        run: |
+          if [ -f logs/app.jsonl ]; then
+            echo '### Diagnostic events (latest 60)' >> "$GITHUB_STEP_SUMMARY"
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"
+            tail -n 60 logs/app.jsonl >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi

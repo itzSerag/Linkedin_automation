@@ -1,3 +1,4 @@
+import { withStage } from './logger.js';
 import { randomBytes } from 'node:crypto';
 import { validatePostText } from './postValidation.js';
 import axios from 'axios';
@@ -119,7 +120,7 @@ export async function uploadImageToLinkedIn(imageBuffer) {
   return imageUrn;
 }
 
-export async function publishLinkedInPost({ text, imageBuffer, imageUrl, firstCommentText }) {
+async function publishLinkedInPostInternal({ text, imageBuffer, imageUrl, firstCommentText }) {
   const env = loadEnv();
   const accessToken = env.LINKEDIN_ACCESS_TOKEN;
   const memberId = env.LINKEDIN_MEMBER_ID;
@@ -263,4 +264,8 @@ export function getLinkedInStatus() {
     tokenExpiry: env.LINKEDIN_TOKEN_EXPIRY || null,
     daysRemaining
   };
+}
+
+export async function publishLinkedInPost(...args) {
+  return withStage('linkedin.publish', () => publishLinkedInPostInternal(...args));
 }

@@ -1,3 +1,5 @@
+import { withStage } from './logger.js';
+import { logEvent } from './logger.js';
 import { getGeminiModels } from './modelPolicy.js';
 import { validatePostText } from './postValidation.js';
 import { buildWritingPrompt } from './writingPrompt.js';
@@ -91,7 +93,7 @@ function normalizeGeneratedDraft(parsed, { topic, language, modelUsed }) {
   };
 }
 
-export async function generatePostWithAI({ topic, language = 'EN', level = 'Mid' }) {
+async function generatePostWithAIInternal({ topic, language = 'EN', level = 'Mid', providerOverride = null }) {
   const config = loadConfig();
   const env = loadEnv();
   const inspiration = loadInspiration();
@@ -102,7 +104,8 @@ export async function generatePostWithAI({ topic, language = 'EN', level = 'Mid'
   const isArabic = language === 'AR';
 
   const aiConfig = config.ai || { provider: 'gemini', geminiModel: 'gemini-2.5-pro', openaiModel: 'gpt-4o' };
-  const provider = aiConfig.provider || 'gemini';
+  if (providerOverride && !['gemini', 'openai', 'openrouter'].includes(providerOverride)) throw new Error('Unsupported provider override.');
+  const provider = providerOverride || aiConfig.provider || 'gemini';
 
   const systemInstruction = buildWritingPrompt({ profile, style, language, inspiration, pastPosts });
 
@@ -141,6 +144,29 @@ You MUST respond strictly in valid JSON matching this schema:
   }
 }
 `;
+
+  async function tryFreeFallback() {
+    if (!env.OPENROUTER_API_KEY) return null;
+    const client = new OpenAI({ apiKey: env.OPENROUTER_API_KEY, baseURL: 'https://openrouter.ai/api/v1', timeout: 60000, maxRetries: 0 });
+    for (const model of ['google/gemma-4-26b-a4b-it:free', 'google/gemma-4-31b-it:free']) {
+      try {
+        logEvent('info', 'ai.free_fallback', { model, stage: 'ai.generate' });
+        const completion = await client.chat.completions.create({
+          model, max_tokens: 3000, reasoning: { enabled: false },
+          messages: [{ role: 'system', content: systemInstruction }, { role: 'user', content: userPrompt }],
+          response_format: { type: 'json_object' }
+        });
+        logEvent('info', 'ai.free_response', { model: completion.model || model, errorCode: completion.choices[0]?.finish_reason });
+        return normalizeGeneratedDraft(safeJsonParse(completion.choices[0]?.message?.content), { topic, language, modelUsed: 'OpenRouter free · ' + (completion.model || model) });
+      } catch (error) {
+        logEvent('warn', 'ai.free_fallback_failed', { model, message: error.message });
+      }
+    }
+    return null;
+  }
+  if (provider === 'openrouter') {
+    return await tryFreeFallback() || { ...getFallbackDraft({ topic, language, level, profile, style }), warning: 'OpenRouter free generation is unavailable. Saved drafts remain usable.' };
+  }
 
   // Path A: OpenAI ChatGPT
   if (provider === 'openai') {
@@ -181,6 +207,8 @@ You MUST respond strictly in valid JSON matching this schema:
   // Path B: Google Gemini
   const ai = getGeminiClient();
   if (!ai) {
+    const free = await tryFreeFallback();
+    if (free) return free;
     console.warn('[AI] GEMINI_API_KEY is missing. Using template fallback.');
     return {
       ...getFallbackDraft({ topic, language, level, profile, style }),
@@ -193,7 +221,7 @@ You MUST respond strictly in valid JSON matching this schema:
   let lastError = null;
   for (const model of candidateModels) {
     try {
-      console.log(`[AI] Generating post with Gemini model: ${model}`);
+      logEvent('info', 'ai.attempt', { stage: 'ai.generate', model });
       const response = await ai.models.generateContent({
         model,
         contents: userPrompt,
@@ -204,13 +232,16 @@ You MUST respond strictly in valid JSON matching this schema:
       });
 
       const parsed = safeJsonParse(response.text);
+      logEvent('info', 'ai.completed', { stage: 'ai.generate', model });
       return normalizeGeneratedDraft(parsed, { topic, language, modelUsed: `Gemini ${model}` });
     } catch (error) {
-      console.warn(`[AI] Gemini model ${model} failed: ${error.message}. Trying next candidate...`);
+      logEvent('warn', 'ai.fallback', { stage: 'ai.generate', model, message: error.message, errorCode: error.status || error.code });
       lastError = error;
     }
   }
 
+  const free = await tryFreeFallback();
+  if (free) return free;
   console.error('All Gemini candidate models failed.');
   const fallback = getFallbackDraft({ topic, language, level, profile, style });
   return {
@@ -379,6 +410,13 @@ Return strictly a JSON object with an ideas array:
 ]}
 `;
 
+  if (config.ai?.provider === 'openrouter') {
+    if (!currentEnv.OPENROUTER_API_KEY) throw new Error('Add the OpenRouter key in Settings first.');
+    const client = new OpenAI({ apiKey: currentEnv.OPENROUTER_API_KEY, baseURL: 'https://openrouter.ai/api/v1', timeout: 60000, maxRetries: 0 });
+    const response = await client.chat.completions.create({ model: 'google/gemma-4-26b-a4b-it:free', reasoning: { enabled: false }, max_tokens: 2000, messages: [{ role: 'user', content: prompt }], response_format: { type: 'json_object' } });
+    const parsed = safeJsonParse(response.choices[0].message.content);
+    return parsed.ideas || parsed.topics || [];
+  }
   if (config.ai?.provider === 'openai' && currentEnv.OPENAI_API_KEY) {
     const openai = getOpenAIClient();
     const comp = await openai.chat.completions.create({
@@ -434,4 +472,8 @@ export async function testOpenAIConnection() {
   } catch (error) {
     return { success: false, message: error.message || 'OpenAI connection failed' };
   }
+}
+
+export async function generatePostWithAI(...args) {
+  return withStage('ai.generate', () => generatePostWithAIInternal(...args));
 }

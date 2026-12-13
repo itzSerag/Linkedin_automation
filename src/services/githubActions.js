@@ -1,3 +1,4 @@
+import { withStage } from './logger.js';
 import axios from 'axios';
 import { loadEnv, loadPosts, savePosts } from '../config.js';
 
@@ -31,7 +32,7 @@ export async function refreshWorkflowPosts() {
 
 const ALLOWED_WORKFLOWS = new Set(['queue-post.yml', 'approve-post.yml']);
 
-export async function dispatchWorkflow(workflowFile, inputs) {
+async function dispatchWorkflowInternal(workflowFile, inputs) {
   const env = loadEnv();
   const repository = String(env.GITHUB_REPOSITORY || '').trim();
   const token = String(env.GITHUB_DISPATCH_TOKEN || '').trim();
@@ -65,4 +66,8 @@ export async function dispatchWorkflow(workflowFile, inputs) {
     const status = error.response?.status;
     throw new Error('GitHub could not queue the workflow' + (status ? ' (HTTP ' + status + ').' : '. Check the approval service connection.'));
   }
+}
+
+export async function dispatchWorkflow(...args) {
+  return withStage('github.dispatch', () => dispatchWorkflowInternal(...args), { postId: args[1]?.post_id });
 }

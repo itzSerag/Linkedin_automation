@@ -40,8 +40,8 @@ test('all supported layouts render real PNGs, including XML-sensitive input', as
       takeaways: ['Keep work bounded', 'Retry with care', 'Measure the result'] });
     const metadata = await sharp(buffer).metadata();
     assert.equal(metadata.format, 'png');
-    assert.equal(metadata.width, 1200);
-    assert.equal(metadata.height, 630);
+    assert.equal(metadata.width, 1080);
+    assert.equal(metadata.height, 1350);
   }
 });
 

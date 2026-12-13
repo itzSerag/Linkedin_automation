@@ -1,3 +1,5 @@
+import { prepareDraft, readyDrafts, refillState, startRefill } from './services/draftPool.js';
+import { requestLogging, readLogs, logEvent } from './services/logger.js';
 import { validatePostText } from './services/postValidation.js';
 import express from 'express';
 import cors from 'cors';
@@ -126,6 +128,7 @@ function toApprovalWorkflowInputs(draft, { firstCommentText } = {}) {
     idea_id: String(draft.ideaId || '')
   };
 }
+app.use(requestLogging);
 app.use(cors({ origin: ['http://localhost:3000', 'http://127.0.0.1:3000'] }));
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
@@ -143,6 +146,8 @@ if (fs.existsSync(distPath)) {
 }
 
 // 1. System Status
+app.get('/api/logs', (req, res) => res.json({ events: readLogs(Number(req.query.limit) || 100) }));
+
 app.get('/api/status', (req, res) => {
   const currentEnv = loadEnv();
   const config = loadConfig();
@@ -161,6 +166,7 @@ app.get('/api/status', (req, res) => {
       geminiModel: config.ai?.geminiModel || 'gemini-3.8-flash',
       openaiModel: config.ai?.openaiModel || 'gpt-4o',
       isGeminiConfigured: Boolean(currentEnv.GEMINI_API_KEY),
+      isOpenRouterConfigured: Boolean(currentEnv.OPENROUTER_API_KEY),
       isOpenAIConfigured: Boolean(currentEnv.OPENAI_API_KEY)
     },
     cloudinary: {
@@ -192,6 +198,7 @@ app.get('/api/config', (req, res) => {
       LINKEDIN_CLIENT_ID: currentEnv.LINKEDIN_CLIENT_ID,
       LINKEDIN_REDIRECT_URI: currentEnv.LINKEDIN_REDIRECT_URI,
       GEMINI_API_KEY: currentEnv.GEMINI_API_KEY ? '••••••••' + currentEnv.GEMINI_API_KEY.slice(-4) : '',
+      OPENROUTER_API_KEY: currentEnv.OPENROUTER_API_KEY ? '••••••••' : '',
       OPENAI_API_KEY: currentEnv.OPENAI_API_KEY ? '••••••••' + currentEnv.OPENAI_API_KEY.slice(-4) : '',
       CLOUDINARY_CLOUD_NAME: currentEnv.CLOUDINARY_CLOUD_NAME,
       CLOUDINARY_API_KEY: currentEnv.CLOUDINARY_API_KEY ? '••••••••' + currentEnv.CLOUDINARY_API_KEY.slice(-4) : '',
@@ -224,7 +231,7 @@ app.post('/api/config', (req, res) => {
     try { new Intl.DateTimeFormat('en', { timeZone: automation.timezone }); } catch { return res.status(400).json({ error: 'Invalid timezone.' }); }
   }
   if (automation?.languageMode && !['EN', 'AR', 'alternate'].includes(automation.languageMode)) return res.status(400).json({ error: 'Invalid language mode.' });
-  if (ai?.provider && !['gemini', 'openai'].includes(ai.provider)) return res.status(400).json({ error: 'Invalid AI provider.' });
+  if (ai?.provider && !['gemini', 'openai', 'openrouter'].includes(ai.provider)) return res.status(400).json({ error: 'Invalid AI provider.' });
   if (profile) currentConfig.profile = { ...currentConfig.profile, ...profile };
   if (ai) currentConfig.ai = { ...currentConfig.ai, ...ai };
   if (automation) {
@@ -244,7 +251,7 @@ app.post('/api/config', (req, res) => {
   if (envUpdates && typeof envUpdates === 'object') {
     const cleanUpdates = {};
     for (const [k, v] of Object.entries(envUpdates)) {
-      const allowed = ['GEMINI_API_KEY', 'OPENAI_API_KEY', 'CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'];
+      const allowed = ['GEMINI_API_KEY', 'OPENAI_API_KEY', 'OPENROUTER_API_KEY', 'CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'];
       if (allowed.includes(k) && typeof v === 'string' && v && !/[\r\n]/.test(v) && !v.includes('••••')) {
         cleanUpdates[k] = v;
       }
@@ -296,7 +303,7 @@ app.delete('/api/ideas/:id', (req, res) => {
 app.post('/api/ideas/ai-generate', async (req, res) => {
   const currentEnv = loadEnv();
 
-  if (!currentEnv.GEMINI_API_KEY && !currentEnv.OPENAI_API_KEY) {
+  if (!currentEnv.GEMINI_API_KEY && !currentEnv.OPENAI_API_KEY && !currentEnv.OPENROUTER_API_KEY) {
     return res.status(400).json({ error: 'Please set your Gemini or OpenAI API Key in Settings first.' });
   }
 
@@ -527,6 +534,14 @@ app.post('/api/run-now', async (req, res) => {
 });
 // 7.1 Queue the previewed draft for Telegram approval
 app.post('/api/publish-draft', async (req, res) => {
+  const approvalEnv = loadEnv();
+  const missing = ['GITHUB_DISPATCH_TOKEN', 'GITHUB_REPOSITORY', 'TELEGRAM_WEBHOOK_URL'].filter(key => !approvalEnv[key]);
+  if (missing.length) {
+    return res.status(409).json({
+      code: 'APPROVAL_SETUP_REQUIRED',
+      error: 'Telegram approval is not activated yet. Deploy the Cloudflare receiver and configure the missing settings: ' + missing.join(', ') + '. Your draft has not been sent or published.'
+    });
+  }
   const { draft } = req.body;
   if (!draft || typeof draft.postText !== 'string' || !draft.postText.trim()) {
     return res.status(400).json({ error: 'Valid draft with postText is required.' });
@@ -542,6 +557,9 @@ app.post('/api/publish-draft', async (req, res) => {
       firstCommentText: automation.autoPostFirstComment ? draft.firstCommentText : ''
     });
     await dispatchWorkflow('queue-post.yml', inputs);
+    const posts = loadPosts();
+    const saved = posts.find(post => post.id === inputs.post_id);
+    if (saved?.approvalStatus === 'ready') { saved.approvalStatus = 'pending_approval'; savePosts(posts); startRefill(); }
 
     return res.status(202).json({
       success: true,
@@ -555,84 +573,25 @@ app.post('/api/publish-draft', async (req, res) => {
     return res.status(503).json({ error: error.message || 'Could not send the draft for approval.' });
   }
 });
+app.get('/api/drafts', (req, res) => res.json({ drafts: readyDrafts(loadPosts()), refill: refillState }));
+app.post('/api/drafts/refill', (req, res) => {
+  startRefill();
+  res.status(202).json({ success: true, refill: refillState });
+});
+
 // 8. Preview Generator (Draft + Visual Card)
 app.post('/api/generate-preview', async (req, res) => {
   const { topic, language } = req.body;
+  if (topic != null && (typeof topic !== 'string' || topic.length > 1000)) {
+    return res.status(400).json({ error: 'Topic must be text of at most 1,000 characters.' });
+  }
+  if (language != null && !['EN', 'AR'].includes(language)) {
+    return res.status(400).json({ error: 'Choose EN or AR for the draft language.' });
+  }
   try {
-    const config = loadConfig();
-    const profile = config.profile || {};
-    const automation = config.automation || {};
-    const ideas = loadIdeas();
-
-    // 1. Strictly respect languageMode
-    let targetLang = 'EN';
-    if (automation.languageMode === 'AR') {
-      targetLang = 'AR';
-    } else if (automation.languageMode === 'EN') {
-      targetLang = 'EN';
-    } else {
-      targetLang = language || automation.nextLanguage || 'EN';
-    }
-
-    let chosenIdeaId = ideas.find(i => i.status === 'pending' && i.topic === topic && i.language === targetLang)?.id || null;
-    // 2. Select topic from idea bank if not specified
-    let chosenTopic = topic;
-    if (!chosenTopic) {
-      const pendingIdea = ideas.find(i => i.status === 'pending' && i.language === targetLang) ||
-                          (automation.languageMode === 'alternate' ? ideas.find(i => i.status === 'pending') : null);
-      if (pendingIdea) {
-        chosenTopic = pendingIdea.topic;
-        chosenIdeaId = pendingIdea.id;
-        if (automation.languageMode === 'alternate') {
-          targetLang = pendingIdea.language || targetLang;
-        }
-      } else {
-        chosenTopic = targetLang === 'AR'
-          ? 'أهمية معالجة Concurrency و Race Conditions في الـ Database'
-          : 'Database Connection Pooling vs Horizontal Scaling in Node.js';
-      }
-    }
-
-    const draft = await generatePostWithAI({
-      topic: chosenTopic,
-      language: targetLang,
-      level: profile.yearsOfExperience || 'Mid'
-    });
-
-    if (draft?.isMock) {
-      return res.status(503).json({
-        error: 'The AI models could not finish this draft. Hydrogen, 3.8 Flash, and 3.5 Flash were tried. Please try again shortly. Nothing was published.'
-      });
-    }
-
-    // Generate real visual card for preview
-    const cardData = draft.visualCard || {};
-    const cardBuffer = await generateVisualCard({
-      style: config.style?.visualStyle && config.style.visualStyle !== 'auto'
-        ? config.style.visualStyle
-        : cardData.style || null,
-      type: cardData.type || 'takeaways',
-      theme: config.style?.visualTheme && config.style.visualTheme !== 'auto'
-        ? config.style.visualTheme
-        : cardData.theme || null,
-      title: cardData.title || draft.topic,
-      subtitle: cardData.subtitle || '',
-      codeSnippet: cardData.codeSnippet || '',
-      language: cardData.language || 'typescript',
-      takeaways: cardData.takeaways || [],
-      comparison: cardData.comparison || null,
-      authorName: profile.name || 'Serag',
-      authorRole: profile.currentRole || 'Backend & Fullstack Software Engineer',
-      isArabic: targetLang === 'AR'
-    });
-
-    const uploadRes = await uploadImageToCloudinary(cardBuffer, 'preview_' + Date.now(), { requireRemote: true });
-    draft.id = 'post_' + Date.now();
-    draft.ideaId = chosenIdeaId;
-    draft.mediaUrl = uploadRes.secure_url || uploadRes.url;
-    draft.cardType = cardData.type || 'takeaways';
-
-    res.json({ success: true, draft });
+    const draft = await prepareDraft({ topic, language });
+    startRefill();
+    res.json({ success: true, draft, requestId: req.requestId });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

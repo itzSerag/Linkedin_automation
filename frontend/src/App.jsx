@@ -1,3 +1,5 @@
+import ReadyDraftsTab from './components/ReadyDraftsTab';
+import ActivityTab from './components/ActivityTab';
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import {
   Sparkles,
@@ -20,7 +22,7 @@ import PostPreviewModal from './components/PostPreviewModal';
 async function requestJson(url, options) {
   let response;
   try {
-    response = await fetch(url, { ...options, signal: options?.signal || AbortSignal.timeout(150000) });
+    response = await fetch(url, { ...options, signal: options?.signal || AbortSignal.timeout(260000) });
   } catch (error) {
     if (error.name === 'TimeoutError' || error.name === 'AbortError') throw new Error('The request took too long. Please try again. No post was published.');
     throw error;
@@ -33,7 +35,7 @@ async function requestJson(url, options) {
   }
 
   if (!response.ok) {
-    throw new Error(data?.error || data?.message || `Request failed (${response.status})`);
+    throw new Error((data?.error || data?.message || `Request failed (${response.status})`) + (data?.requestId ? ` [Reference: ${data.requestId}]` : ''));
   }
 
   return data;
@@ -414,8 +416,11 @@ export default function App() {
         </div>
       </div>
 
+      <div className="max-w-7xl mx-auto w-full px-4 pt-4 flex gap-5"><button className="text-sm text-blue-400 underline" onClick={() => setActiveTab('ready')}>Ready drafts</button><button className="text-sm text-blue-400 underline" onClick={() => setActiveTab('activity')}>Activity & errors</button></div>
       {/* Main Tab Pane */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full">
+        {activeTab === 'ready' && <ReadyDraftsTab onReview={draft => { setCurrentDraft(draft); setDraftError(null); setIsDraftLoading(false); setDraftRequest({ topic: draft.topic, language: draft.language }); setIsModalOpen(true); }} />}
+        {activeTab === 'activity' && <ActivityTab />}
         {activeTab === 'overview' && (
           <OverviewTab
             status={status}

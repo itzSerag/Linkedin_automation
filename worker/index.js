@@ -31,8 +31,12 @@ export default {
     if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
     const required = ['TELEGRAM_WEBHOOK_SECRET', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID',
       'APPROVAL_SIGNING_SECRET', 'GITHUB_DISPATCH_TOKEN', 'GITHUB_REPOSITORY'];
-    if (required.some(name => !env[name])) return new Response('Receiver is not configured', { status: 503 });
+    if (required.some(name => !env[name])) {
+      console.log(JSON.stringify({ event: 'approval.configuration_missing', missing: required.filter(name => !env[name]) }));
+      return new Response('Receiver is not configured', { status: 503 });
+    }
     if (!await equalSecret(env.TELEGRAM_WEBHOOK_SECRET, request.headers.get('x-telegram-bot-api-secret-token'))) {
+      console.log(JSON.stringify({ event: 'approval.webhook_unauthorized' }));
       return new Response('Unauthorized', { status: 401 });
     }
     const body = await request.text();
@@ -51,6 +55,7 @@ export default {
     if (!match) { await acknowledge('Invalid approval button.'); return new Response('OK'); }
     await acknowledge('Decision received. Checking the saved post…');
     const [, postId, decision] = match;
+    console.log(JSON.stringify({ event: 'approval.received', postId, decision }));
     if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(env.GITHUB_REPOSITORY)) {
       return new Response('Invalid repository configuration', { status: 503 });
     }
@@ -61,6 +66,7 @@ export default {
     const signature = hex(await crypto.subtle.sign('HMAC', key,
       encoder.encode([postId, decision, issuedAt, nonce].join('|'))));
     let queued = false;
+    let dispatchStatus = null;
     try {
       const response = await fetch(`https://api.github.com/repos/${env.GITHUB_REPOSITORY}/actions/workflows/approve-post.yml/dispatches`, {
         method: 'POST', signal: AbortSignal.timeout(15000),
@@ -70,8 +76,10 @@ export default {
           post_id: postId, decision, issued_at: issuedAt, nonce, signature
         } })
       });
+      dispatchStatus = response.status;
       queued = response.ok;
     } catch { /* A repeated dispatch is guarded by the persisted approval state. */ }
+    console.log(JSON.stringify({ event: queued ? 'approval.dispatched' : 'approval.dispatch_failed', postId, decision, status: dispatchStatus }));
     if (!queued) {
       await telegram(env, 'sendMessage', { chat_id: env.TELEGRAM_CHAT_ID,
         text: 'The decision could not be queued. Check the receiver configuration and try the button again.' });

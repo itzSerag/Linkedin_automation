@@ -35,7 +35,7 @@ if (!post.mediaUrl.startsWith('https://res.cloudinary.com/')) {
 
 const posts = loadPosts();
 const existing = posts.find(item => item.id === post.id);
-if (existing) {
+if (existing && existing.approvalStatus !== 'ready') {
   const sameDraft = ['topic', 'language', 'hook', 'postText', 'firstCommentText', 'mediaUrl', 'cardType', 'ideaId']
     .every(key => (existing[key] || '') === (post[key] || ''));
   if (existing.approvalStatus !== 'pending_approval' || !sameDraft) {
@@ -58,10 +58,10 @@ const alreadyPublishedToday = posts.some(item => {
 });
 if (outstanding) throw new Error('Another post is still awaiting approval or reconciliation.');
 if (alreadyPublishedToday) throw new Error('A LinkedIn post was already published today.');
-if (posts.some(item => item.id === post.id)) {
+if (posts.some(item => item.id === post.id && item.approvalStatus !== 'ready')) {
   throw new Error('This post ID already exists. The request was not duplicated.');
 }
-posts.unshift(post);
+if (existing) posts[posts.indexOf(existing)] = post; else posts.unshift(post);
 if (!savePosts(posts)) throw new Error('Could not save the post to data/posts.json.');
 
 if (process.env.GITHUB_OUTPUT) {
