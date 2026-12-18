@@ -728,5 +728,55 @@
       "comments": 0
     },
     "createdAt": "2026-11-09T12:34:29.854Z"
+  },
+  {
+    "hook": "تخيل إن الـ Backend بتاعك واقف مستني رد من API تانية، والـ API دي مهنجة أو الـ Network بطيئة جداً.. إيه اللي هيحصل؟",
+    "postText": "تخيل إن الـ Backend بتاعك واقف مستني رد من API تانية، والـ API دي مهنجة أو الـ Network بطيئة جداً.. إيه اللي هيحصل؟\n\nلو إنت مش محدد Timeout، الـ Request هيفضل مفتوح لفترة طويلة جداً. المشكلة مش بس في إن الـ User هيزهق، المشكلة الحقيقية إن كل Request مفتوح بيستهلك Resources من السيرفر (زي الـ Memory والـ Connection Pool).\n\nلو عندك 100 Request كلهم مستنيين رد مش هييجي، السيرفر بتاعك ممكن يقع بالكامل (Crash) لمجرد إنه \"مستني\"، حتى لو الـ CPU استهلاكه بسيط.\n\nالحل هو الـ Timeout، وهو ببساطة إنك بتقول للكود: \"لو الرد مجاش في خلال 5 ثواني مثلاً، اقطع الاتصال وطلع Error\".\n\nالـ Trade-off هنا إنك ممكن تقطع Request كان ممكن يكمل لو استنيت ثانية زيادة، بس ده أهون بكتير من إن السيستم كله يقع بسبب Request واحد بطيء.\n\nالخلاصة: أي External Call لازم يكون ليها Timeout محدد عشان تحمي الـ Resources بتاعة السيرفر بتاعك وتضمن استقرار السيستم.\n\n#backend #nodejs #systemdesign",
+    "firstCommentText": "",
+    "charCount": 865,
+    "visualCard": {
+      "style": "editorial",
+      "type": "code",
+      "theme": "cyan",
+      "title": "Preventing Request Hanging",
+      "subtitle": "How to set a timeout in Axios",
+      "language": "javascript",
+      "codeSnippet": "axios.get('/api/data', {\n  timeout: 5000 // 5 seconds\n}).catch(err => {\n  if (err.code === 'ECONNABORTED') {\n    console.log('Request timed out');\n  }\n});",
+      "takeaways": [
+        {
+          "tag": "ROOT CAUSE",
+          "text": "Resource Exhaustion",
+          "detail": "Open connections consume server memory"
+        },
+        {
+          "tag": "SYSTEM FIX",
+          "text": "Set Explicit Timeouts",
+          "detail": "Limit waiting time for external APIs"
+        },
+        {
+          "tag": "GOLDEN RULE",
+          "text": "Fail Fast",
+          "detail": "Better to error out than hang"
+        }
+      ],
+      "comparison": null
+    },
+    "success": true,
+    "topic": "Why an API request needs a timeout",
+    "language": "AR",
+    "modelUsed": "OpenRouter free · google/gemma-4-31b-it:free",
+    "id": "post_1797599723133",
+    "ideaId": null,
+    "mediaUrl": "https://res.cloudinary.com/difafacvw/image/upload/v1797599722/linkedin_posts/ready_1797599722593_1797599722594.png",
+    "cardType": "code",
+    "approvalStatus": "ready",
+    "publishedToLinkedIn": false,
+    "source": "ready_queue",
+    "createdAt": "2026-12-18T13:15:23.133Z",
+    "metrics": {
+      "impressions": 0,
+      "reactions": 0,
+      "comments": 0
+    }
   }
 ]
